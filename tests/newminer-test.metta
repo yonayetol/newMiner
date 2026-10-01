@@ -4,6 +4,7 @@
 
 (INPUT MIN-SUPPORT 2)
 (INPUT MIN-UTILITY 1)
+(INPUT MAX-SIZE 3)
 
 ;; Pair: 9 human men. It is not covered by an equal-support triple.
 (EXPECTED-RESULT compressive-pair

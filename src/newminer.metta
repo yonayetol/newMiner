@@ -74,7 +74,10 @@
 ;; Sorting makes alpha/order-equivalent conjunctions coalesce as one fact.
 (DEF nm-expand-pairs-fn
   (, (nm-pair-frequent ($left $middle) $support true)
-     (Inheritance $subject $right))
+     (Inheritance $subject $right)
+     ;; The current prototype supports sizes two and three. At size two,
+     ;; this exact configuration guard prevents any triple construction.
+     (INPUT MAX-SIZE 3))
   (O
     (pure (nm-triple $predicates) $predicates
       (sort-atom (' ($left $middle $right))))))
