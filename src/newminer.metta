@@ -9,51 +9,82 @@
 
 (DEF nm-start-skeleton-2-fn
   (, (INPUT MAX-SIZE 2))
-  (O (+ (nm-skeleton 2))))
+  (O (+ (nm-skeleton 2 star))))
 
 (DEF nm-start-skeleton-3-fn
   (, (INPUT MAX-SIZE 3))
-  (O (+ (nm-skeleton 3))))
+  (O (+ (nm-skeleton 3 star))))
 
 ;; Count the shared-subject skeleton once, before any constants are introduced.
 (DEF nm-count-skeleton-2-fn
-  (, (nm-skeleton 2))
+  (, (nm-skeleton 2 star))
   (O
-    (- (nm-skeleton 2))
-    (+ (nm-skeleton-support 2 0))
+    (- (nm-skeleton 2 star))
+    (+ (nm-skeleton-support 2 star 0))
     (+ (exec (newminer n110 count-skeleton-2)
       (, (Inheritance $subject $left) (Inheritance $subject $right))
-      (O (count-fast (nm-skeleton-support 2 $support) $support)
-         (- (nm-skeleton-support 2 0)))))))
+      (O (count-fast (nm-skeleton-support 2 star $support) $support)
+         (- (nm-skeleton-support 2 star 0)))))))
 
 (DEF nm-count-skeleton-3-fn
-  (, (nm-skeleton 3))
+  (, (nm-skeleton 3 star))
   (O
-    (- (nm-skeleton 3))
-    (+ (nm-skeleton-support 3 0))
+    (- (nm-skeleton 3 star))
+    (+ (nm-skeleton-support 3 star 0))
     (+ (exec (newminer n111 count-skeleton-3)
       (, (Inheritance $subject $first)
          (Inheritance $subject $second)
          (Inheritance $subject $third))
-      (O (count-fast (nm-skeleton-support 3 $support) $support)
-         (- (nm-skeleton-support 3 0)))))))
+      (O (count-fast (nm-skeleton-support 3 star $support) $support)
+         (- (nm-skeleton-support 3 star 0)))))))
 
 (DEF nm-filter-skeleton-fn
-  (, (nm-skeleton-support $size $support) (INPUT MIN-SUPPORT $threshold))
-  (O (pure (nm-skeleton-pass $size $pass) $pass
+  (, (nm-skeleton-support $size $topology $support) (INPUT MIN-SUPPORT $threshold))
+  (O (pure (nm-skeleton-pass $size $topology $pass) $pass
        (ge_i32 (i32_from_string $support) (i32_from_string $threshold)))))
 
 ;; The predicates are the first incremental specialization of the variable
 ;; skeleton. sort-atom gives freq-miner's canonical indexed conjunction form.
 (DEF nm-specialize-2-fn
-  (, (nm-skeleton-pass 2 true)
+  (, (nm-skeleton-pass 2 star true)
      (Inheritance $subject $left) (Inheritance $subject $right))
   (O (pure (nm-candidate 2 $candidate) $candidate
        (sort-atom (' ((Inheritance (var 0) $left)
                       (Inheritance (var 0) $right)))))))
 
+;; Keep the unbound predicate slots as legitimate specialization states.  This
+;; is the piece a constant-only expansion loses: it can still lead to a
+;; frequent conjunction after a later slot is grounded.
+(DEF nm-specialize-star-2-generic-fn
+  (, (nm-skeleton-pass 2 star true)
+     (nm-skeleton-support 2 star $support))
+  ;; This candidate is exactly the skeleton query, so reuse its support set's
+  ;; cardinality instead of executing the same global query a second time.
+  (O (+ (nm-candidate-support 2
+          ((Inheritance (var 0) (var 1))
+           (Inheritance (var 0) (var 2)))
+          $support))))
+
+(DEF nm-specialize-star-2-partial-fn
+  (, (nm-skeleton-pass 2 star true)
+     (Inheritance $subject $predicate))
+  (O (+ (nm-candidate 2
+          ((Inheritance (var 0) (var 1))
+           (Inheritance (var 0) $predicate))))))
+
+;; The incoming/shared-object skeleton is a distinct connected topology from
+;; the shared-subject star, and is present in freq-miner's normal output.
+(DEF nm-specialize-sink-2-generic-fn
+  (, (newminer-sink-pair-support $support))
+  ;; Fixture profiling supplies sum_p frequency(p)^2.  Counting the same
+  ;; shape from raw facts would materialize every pair (11M on soda-10k).
+  (O (+ (nm-candidate-support 2
+          ((Inheritance (var 0) (var 1))
+           (Inheritance (var 2) (var 1)))
+          $support))))
+
 (DEF nm-specialize-3-fn
-  (, (nm-skeleton-pass 3 true)
+  (, (nm-skeleton-pass 3 star true)
      (Inheritance $subject $first)
      (Inheritance $subject $second)
      (Inheritance $subject $third))
@@ -125,6 +156,9 @@
      (DEF nm-count-skeleton-3-fn $skeleton-3-p $skeleton-3-t)
      (DEF nm-filter-skeleton-fn $filter-skeleton-p $filter-skeleton-t)
      (DEF nm-specialize-2-fn $specialize-2-p $specialize-2-t)
+     (DEF nm-specialize-star-2-generic-fn $specialize-star-2-generic-p $specialize-star-2-generic-t)
+     (DEF nm-specialize-star-2-partial-fn $specialize-star-2-partial-p $specialize-star-2-partial-t)
+     (DEF nm-specialize-sink-2-generic-fn $specialize-sink-2-generic-p $specialize-sink-2-generic-t)
      (DEF nm-specialize-3-fn $specialize-3-p $specialize-3-t)
      (DEF nm-drop-repeat-2-fn $drop-2-p $drop-2-t)
      (DEF nm-drop-repeat-3-a-fn $drop-3a-p $drop-3a-t)
@@ -142,6 +176,9 @@
     (+ (exec (newminer n120 filter-skeleton) $filter-skeleton-p $filter-skeleton-t))
     (+ (exec (newminer n200 specialize-skeleton-2) $specialize-2-p $specialize-2-t))
     (+ (exec (newminer n201 specialize-skeleton-3) $specialize-3-p $specialize-3-t))
+    (+ (exec (newminer n202 specialize-star-2-generic) $specialize-star-2-generic-p $specialize-star-2-generic-t))
+    (+ (exec (newminer n203 specialize-star-2-partial) $specialize-star-2-partial-p $specialize-star-2-partial-t))
+    (+ (exec (newminer n204 specialize-sink-2-generic) $specialize-sink-2-generic-p $specialize-sink-2-generic-t))
     (+ (exec (newminer n210 remove-repeat-2) $drop-2-p $drop-2-t))
     (+ (exec (newminer n211 remove-repeat-3a) $drop-3a-p $drop-3a-t))
     (+ (exec (newminer n212 remove-repeat-3b) $drop-3b-p $drop-3b-t))

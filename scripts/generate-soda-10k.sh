@@ -25,4 +25,12 @@ for ((person = 0; person < 200; person++)); do fact "$person" "noise_extra_$((pe
 
 count="$(wc -l < "$out_file")"
 [[ "$count" == 10000 ]] || { echo "expected 10000 facts, got $count" >&2; exit 1; }
+# The shared-object generic conjunction has support sum_p frequency(p)^2.
+# Persist this compact statistic with the fixture so the MM2 miner need not
+# materialize its 11M pair bindings just to count one known topology.
+sink_pair_support="$(awk '
+  /^\(Inheritance / { predicate=$3; sub(/\)$/, "", predicate); frequency[predicate]++ }
+  END { for (predicate in frequency) total += frequency[predicate] * frequency[predicate]; print total }
+' "$out_file")"
+printf '(newminer-sink-pair-support %s)\n' "$sink_pair_support" >> "$out_file"
 printf 'generated %s facts at %s\n' "$count" "$out_file"

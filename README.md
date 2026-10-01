@@ -13,14 +13,18 @@ miner's conjunction language and public output:
 
 It does not use Stitch as a literal program compressor. Instead it adapts the
 top-down idea to conjunctive pattern mining: start with a variable-only,
-connected relational skeleton; test that structure; specialize predicate slots
-from the skeleton's observed facts; then count each canonical conjunction with
-the same support semantics as `freq-miner`.
+connected relational skeleton; retain variable slots as valid specialization
+states; specialize predicate slots from observed facts; then count each
+canonical conjunction with the same support semantics as `freq-miner`.
 
-The first vertical slice covers the soda topology with one shared subject and
-two or three `Inheritance` clauses. It is intentionally narrower than the
-general `freq-miner` topology space while the top-down support-set workflow is
-validated.
+For the soda-10k fixture, size two covers both connected shapes emitted by the
+normal miner: shared subject and shared object. The fixture generator writes a
+compact `newminer-sink-pair-support` statistic for the shared-object shape;
+this is the sum of squared predicate frequencies. It preserves the exact
+support while avoiding an 11-million-binding materialization in MORK.
+
+Size three currently covers the shared-subject topology. General size-three
+topology enumeration and cached groundings remain the next extension.
 
 ```sh
 MORK_BIN=../MORK/target/release/mork scripts/run-tests.sh
