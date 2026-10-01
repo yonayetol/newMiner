@@ -3,16 +3,15 @@
 ;; TEST-STEPS 200000
 
 (INPUT MIN-SUPPORT 2)
-(INPUT MIN-UTILITY 1)
 (INPUT MAX-SIZE 3)
 
-;; Pair: 9 human men. It is not covered by an equal-support triple.
-(EXPECTED-RESULT compressive-pair
-  (newminer-compressive 2 (human man) 9 14))
-
-;; Triple: 4 ugly human soda drinkers. utility = 4*4 - 5 = 11.
-(EXPECTED-RESULT compressive-triple
-  (newminer-compressive 3 (human sodaDrinker ugly) 4 11))
+;; Same public representation and support as conjunction expansion.
+(EXPECTED-RESULT canonical-triple
+  (expanded-conjunct 3
+    ((Inheritance (var 0) ugly)
+     (Inheritance (var 0) human)
+     (Inheritance (var 0) sodaDrinker))
+    4))
 
 (run-newminer)
 

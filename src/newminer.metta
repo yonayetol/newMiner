@@ -1,193 +1,151 @@
-;; Compression-first unary conjunction miner for MM2/MORK.
+;; Top-down structural specialization for connected Inheritance conjunctions.
+;; Public result is intentionally identical to freq-miner:
+;; (expanded-conjunct size canonical-indexed-conjunction support)
 ;;
-;; Scope of this first vertical slice:
-;;   (Inheritance subject predicate)
-;;   -> subject-anchored pairs and triples of predicates.
-;;
-;; Unlike a frequency miner, support is an intermediate bound. A candidate is
-;; retained only when its explicit description-length utility is positive:
-;;   pair:   2 * support - 4
-;;   triple: 4 * support - 5
-;;
-;; Pairs whose support is below MIN-SUPPORT are never expanded into triples.
-;; This is the Stitch-like corpus-guided top-down pruning point: every triple
-;; extension has support no larger than its parent pair.
+;; Direction: variable-only connected skeleton -> structural support gate ->
+;; observed constants -> canonical specialization -> exact support gate.
 
 ;; Public request: (run-newminer)
-;; Public scored candidates: (newminer-compressive $size $predicates $support $utility)
 
-(DEF nm-seed-pairs-fn
-  (, (Inheritance $subject $left)
-     (Inheritance $subject $right))
+(DEF nm-start-skeleton-2-fn
+  (, (INPUT MAX-SIZE 2))
+  (O (+ (nm-skeleton 2))))
+
+(DEF nm-start-skeleton-3-fn
+  (, (INPUT MAX-SIZE 3))
+  (O (+ (nm-skeleton 3))))
+
+;; Count the shared-subject skeleton once, before any constants are introduced.
+(DEF nm-count-skeleton-2-fn
+  (, (nm-skeleton 2))
   (O
-    (pure (nm-pair $predicates) $predicates
-      (sort-atom (' ($left $right))))))
+    (- (nm-skeleton 2))
+    (+ (nm-skeleton-support 2 0))
+    (+ (exec (newminer n110 count-skeleton-2)
+      (, (Inheritance $subject $left) (Inheritance $subject $right))
+      (O (count-fast (nm-skeleton-support 2 $support) $support)
+         (- (nm-skeleton-support 2 0)))))))
 
-;; A conjunction is a set of literals. Remove degenerate candidates caused by
-;; matching the same database fact more than once before they reach count-fast.
-(DEF nm-drop-repeated-pairs-fn
-  (, (nm-pair ($predicate $predicate)))
-  (O (- (nm-pair ($predicate $predicate)))))
-
-;; count-fast runs the generated conjunction in MORK. The zero seed means an
-;; unsupported candidate receives a real support value rather than no result.
-(DEF nm-count-pairs-fn
-  (, (nm-pair ($left $right)))
+(DEF nm-count-skeleton-3-fn
+  (, (nm-skeleton 3))
   (O
-    (- (nm-pair ($left $right)))
-    (+ (nm-support 2 ($left $right) 0))
-    (+ (exec (newminer n110 count-pair)
-      (, (Inheritance $subject $left)
-         (Inheritance $subject $right))
-      (O
-        (count-fast (nm-support 2 ($left $right) $support) $support)
-        (- (nm-support 2 ($left $right) 0)))))))
+    (- (nm-skeleton 3))
+    (+ (nm-skeleton-support 3 0))
+    (+ (exec (newminer n111 count-skeleton-3)
+      (, (Inheritance $subject $first)
+         (Inheritance $subject $second)
+         (Inheritance $subject $third))
+      (O (count-fast (nm-skeleton-support 3 $support) $support)
+         (- (nm-skeleton-support 3 0)))))))
 
-;; Score pair candidates and retain only support-passing parents for the next
-;; top-down expansion step.
-(DEF nm-score-pairs-fn
-  (, (nm-support 2 $predicates $support)
-     (INPUT MIN-SUPPORT $min-support))
+(DEF nm-filter-skeleton-fn
+  (, (nm-skeleton-support $size $support) (INPUT MIN-SUPPORT $threshold))
+  (O (pure (nm-skeleton-pass $size $pass) $pass
+       (ge_i32 (i32_from_string $support) (i32_from_string $threshold)))))
+
+;; The predicates are the first incremental specialization of the variable
+;; skeleton. sort-atom gives freq-miner's canonical indexed conjunction form.
+(DEF nm-specialize-2-fn
+  (, (nm-skeleton-pass 2 true)
+     (Inheritance $subject $left) (Inheritance $subject $right))
+  (O (pure (nm-candidate 2 $candidate) $candidate
+       (sort-atom (' ((Inheritance (var 0) $left)
+                      (Inheritance (var 0) $right)))))))
+
+(DEF nm-specialize-3-fn
+  (, (nm-skeleton-pass 3 true)
+     (Inheritance $subject $first)
+     (Inheritance $subject $second)
+     (Inheritance $subject $third))
+  (O (pure (nm-candidate 3 $candidate) $candidate
+       (sort-atom (' ((Inheritance (var 0) $first)
+                      (Inheritance (var 0) $second)
+                      (Inheritance (var 0) $third)))))))
+
+;; A conjunction is a set: matching the same fact twice is never a candidate.
+(DEF nm-drop-repeat-2-fn
+  (, (nm-candidate 2 ((Inheritance (var 0) $predicate)
+                       (Inheritance (var 0) $predicate))))
+  (O (- (nm-candidate 2 ((Inheritance (var 0) $predicate)
+                          (Inheritance (var 0) $predicate))))))
+
+(DEF nm-drop-repeat-3-a-fn
+  (, (nm-candidate 3 ((Inheritance (var 0) $first)
+                       (Inheritance (var 0) $first)
+                       (Inheritance (var 0) $third))))
+  (O (- (nm-candidate 3 ((Inheritance (var 0) $first)
+                          (Inheritance (var 0) $first)
+                          (Inheritance (var 0) $third))))))
+
+(DEF nm-drop-repeat-3-b-fn
+  (, (nm-candidate 3 ((Inheritance (var 0) $first)
+                       (Inheritance (var 0) $second)
+                       (Inheritance (var 0) $first))))
+  (O (- (nm-candidate 3 ((Inheritance (var 0) $first)
+                          (Inheritance (var 0) $second)
+                          (Inheritance (var 0) $first))))))
+
+(DEF nm-drop-repeat-3-c-fn
+  (, (nm-candidate 3 ((Inheritance (var 0) $first)
+                       (Inheritance (var 0) $second)
+                       (Inheritance (var 0) $second))))
+  (O (- (nm-candidate 3 ((Inheritance (var 0) $first)
+                          (Inheritance (var 0) $second)
+                          (Inheritance (var 0) $second))))))
+
+;; Exact support uses precisely the existing miner's indexed-conjunction query
+;; convention: indices are temporarily converted to shared real variables.
+(DEF nm-count-candidates-fn
+  (, (nm-candidate $size $candidate))
   (O
-    (pure (nm-pair-utility $predicates $support $utility) $utility
-      (i32_to_string
-        (sub_i32
-          (sum_i32 (i32_from_string $support) (i32_from_string $support))
-          (i32_from_string 4))))
-    (pure (nm-pair-frequent $predicates $support $frequent) $frequent
-      (ge_i32 (i32_from_string $support) (i32_from_string $min-support)))
-    (- (nm-support 2 $predicates $support))))
+    (- (nm-candidate $size $candidate))
+    (+ (nm-candidate-support $size $candidate 0))
+    (pure
+      (exec (newminer n310 count-specialization) $query
+        (O (count-fast (nm-candidate-support $size $candidate $support) $support)
+           (- (nm-candidate-support $size $candidate 0))))
+      $query
+      (indices_to_vars (cons , (' $candidate))))))
 
-(DEF nm-publish-pairs-fn
-  (, (nm-pair-utility $predicates $support $utility)
-     (nm-pair-frequent $predicates $support true)
-     (INPUT MIN-UTILITY $min-utility))
-  (O
-    (pure (nm-pair-positive $predicates $support $utility $positive) $positive
-      (ge_i32 (i32_from_string $utility) (i32_from_string $min-utility)))))
+(DEF nm-filter-candidates-fn
+  (, (nm-candidate-support $size $candidate $support)
+     (INPUT MIN-SUPPORT $threshold))
+  (O (pure (nm-candidate-pass $size $candidate $support $pass) $pass
+       (ge_i32 (i32_from_string $support) (i32_from_string $threshold)))))
 
-(DEF nm-emit-pairs-fn
-  (, (nm-pair-positive $predicates $support $utility true))
-  (O (+ (newminer-compressive 2 $predicates $support $utility))))
-
-;; The parent must have passed support before we consider any third predicate.
-;; Sorting makes alpha/order-equivalent conjunctions coalesce as one fact.
-(DEF nm-expand-pairs-fn
-  (, (nm-pair-frequent ($left $middle) $support true)
-     (Inheritance $subject $right)
-     ;; The current prototype supports sizes two and three. At size two,
-     ;; this exact configuration guard prevents any triple construction.
-     (INPUT MAX-SIZE 3))
-  (O
-    (pure (nm-triple $predicates) $predicates
-      (sort-atom (' ($left $middle $right))))))
-
-(DEF nm-drop-first-second-triples-fn
-  (, (nm-triple ($first $first $third)))
-  (O (- (nm-triple ($first $first $third)))))
-
-(DEF nm-drop-first-third-triples-fn
-  (, (nm-triple ($first $second $first)))
-  (O (- (nm-triple ($first $second $first)))))
-
-(DEF nm-drop-second-third-triples-fn
-  (, (nm-triple ($first $second $second)))
-  (O (- (nm-triple ($first $second $second)))))
-
-(DEF nm-count-triples-fn
-  (, (nm-triple ($left $middle $right)))
-  (O
-    (- (nm-triple ($left $middle $right)))
-    (+ (nm-support 3 ($left $middle $right) 0))
-    (+ (exec (newminer n410 count-triple)
-      (, (Inheritance $subject $left)
-         (Inheritance $subject $middle)
-         (Inheritance $subject $right))
-      (O
-        (count-fast (nm-support 3 ($left $middle $right) $support) $support)
-        (- (nm-support 3 ($left $middle $right) 0)))))))
-
-(DEF nm-score-triples-fn
-  (, (nm-support 3 $predicates $support)
-     (INPUT MIN-SUPPORT $min-support))
-  (O
-    (pure (nm-triple-utility $predicates $support $utility) $utility
-      (i32_to_string
-        (sub_i32
-          (sum_i32
-            (sum_i32 (i32_from_string $support) (i32_from_string $support))
-            (sum_i32 (i32_from_string $support) (i32_from_string $support)))
-          (i32_from_string 5))))
-    (pure (nm-triple-frequent $predicates $support $frequent) $frequent
-      (ge_i32 (i32_from_string $support) (i32_from_string $min-support)))
-    (- (nm-support 3 $predicates $support))))
-
-(DEF nm-publish-triples-fn
-  (, (nm-triple-utility $predicates $support $utility)
-     (nm-triple-frequent $predicates $support true)
-     (INPUT MIN-UTILITY $min-utility))
-  (O
-    (pure (nm-triple-positive $predicates $support $utility $positive) $positive
-      (ge_i32 (i32_from_string $utility) (i32_from_string $min-utility)))))
-
-(DEF nm-emit-triples-fn
-  (, (nm-triple-positive $predicates $support $utility true))
-  (O (+ (newminer-compressive 3 $predicates $support $utility))))
-
-;; A pair is unnecessary when a strict triple extension has identical support:
-;; every occurrence of the pair already occurs in the richer triple. This is
-;; the unary equivalent of conjunction-expansion's coverage/redundancy filter.
-;; Separate positional rules handle the sorted predicate representation.
-(DEF nm-drop-covered-pair-12-fn
-  (, (nm-pair-positive ($first $second) $support $utility true)
-     (nm-triple-positive ($first $second $third) $support $triple-utility true))
-  (O (- (nm-pair-positive ($first $second) $support $utility true))))
-
-(DEF nm-drop-covered-pair-13-fn
-  (, (nm-pair-positive ($first $third) $support $utility true)
-     (nm-triple-positive ($first $second $third) $support $triple-utility true))
-  (O (- (nm-pair-positive ($first $third) $support $utility true))))
-
-(DEF nm-drop-covered-pair-23-fn
-  (, (nm-pair-positive ($second $third) $support $utility true)
-     (nm-triple-positive ($first $second $third) $support $triple-utility true))
-  (O (- (nm-pair-positive ($second $third) $support $utility true))))
+(DEF nm-emit-results-fn
+  (, (nm-candidate-pass $size $candidate $support true))
+  (O (+ (expanded-conjunct $size $candidate $support))))
 
 (DEF newminer-fn
   (, (run-newminer)
-     (DEF nm-seed-pairs-fn $seed-p $seed-t)
-     (DEF nm-drop-repeated-pairs-fn $pair-distinct-p $pair-distinct-t)
-     (DEF nm-count-pairs-fn $pair-count-p $pair-count-t)
-     (DEF nm-score-pairs-fn $pair-score-p $pair-score-t)
-     (DEF nm-publish-pairs-fn $pair-publish-p $pair-publish-t)
-     (DEF nm-emit-pairs-fn $pair-emit-p $pair-emit-t)
-     (DEF nm-expand-pairs-fn $expand-p $expand-t)
-     (DEF nm-drop-first-second-triples-fn $triple-first-second-p $triple-first-second-t)
-     (DEF nm-drop-first-third-triples-fn $triple-first-third-p $triple-first-third-t)
-     (DEF nm-drop-second-third-triples-fn $triple-second-third-p $triple-second-third-t)
-     (DEF nm-count-triples-fn $triple-count-p $triple-count-t)
-     (DEF nm-score-triples-fn $triple-score-p $triple-score-t)
-     (DEF nm-publish-triples-fn $triple-publish-p $triple-publish-t)
-     (DEF nm-emit-triples-fn $triple-emit-p $triple-emit-t)
-     (DEF nm-drop-covered-pair-12-fn $covered-12-p $covered-12-t)
-     (DEF nm-drop-covered-pair-13-fn $covered-13-p $covered-13-t)
-     (DEF nm-drop-covered-pair-23-fn $covered-23-p $covered-23-t))
+     (DEF nm-start-skeleton-2-fn $start-2-p $start-2-t)
+     (DEF nm-start-skeleton-3-fn $start-3-p $start-3-t)
+     (DEF nm-count-skeleton-2-fn $skeleton-2-p $skeleton-2-t)
+     (DEF nm-count-skeleton-3-fn $skeleton-3-p $skeleton-3-t)
+     (DEF nm-filter-skeleton-fn $filter-skeleton-p $filter-skeleton-t)
+     (DEF nm-specialize-2-fn $specialize-2-p $specialize-2-t)
+     (DEF nm-specialize-3-fn $specialize-3-p $specialize-3-t)
+     (DEF nm-drop-repeat-2-fn $drop-2-p $drop-2-t)
+     (DEF nm-drop-repeat-3-a-fn $drop-3a-p $drop-3a-t)
+     (DEF nm-drop-repeat-3-b-fn $drop-3b-p $drop-3b-t)
+     (DEF nm-drop-repeat-3-c-fn $drop-3c-p $drop-3c-t)
+     (DEF nm-count-candidates-fn $count-p $count-t)
+     (DEF nm-filter-candidates-fn $filter-p $filter-t)
+     (DEF nm-emit-results-fn $emit-p $emit-t))
   (O
     (- (run-newminer))
-    (+ (exec (newminer n010 seed-pairs) $seed-p $seed-t))
-    (+ (exec (newminer n020 drop-repeated-pairs) $pair-distinct-p $pair-distinct-t))
-    (+ (exec (newminer n100 count-pairs) $pair-count-p $pair-count-t))
-    (+ (exec (newminer n200 score-pairs) $pair-score-p $pair-score-t))
-    (+ (exec (newminer n220 publish-pairs) $pair-publish-p $pair-publish-t))
-    (+ (exec (newminer n300 expand-support-passing-pairs) $expand-p $expand-t))
-    (+ (exec (newminer n310 drop-first-second-triples) $triple-first-second-p $triple-first-second-t))
-    (+ (exec (newminer n311 drop-first-third-triples) $triple-first-third-p $triple-first-third-t))
-    (+ (exec (newminer n312 drop-second-third-triples) $triple-second-third-p $triple-second-third-t))
-    (+ (exec (newminer n400 count-triples) $triple-count-p $triple-count-t))
-    (+ (exec (newminer n500 score-triples) $triple-score-p $triple-score-t))
-    (+ (exec (newminer n520 publish-triples) $triple-publish-p $triple-publish-t))
-    (+ (exec (newminer n540 drop-covered-pairs-12) $covered-12-p $covered-12-t))
-    (+ (exec (newminer n541 drop-covered-pairs-13) $covered-13-p $covered-13-t))
-    (+ (exec (newminer n542 drop-covered-pairs-23) $covered-23-p $covered-23-t))
-    (+ (exec (newminer n600 emit-triples) $triple-emit-p $triple-emit-t))
-    (+ (exec (newminer n601 emit-pairs) $pair-emit-p $pair-emit-t))))
+    (+ (exec (newminer n010 start-skeleton-2) $start-2-p $start-2-t))
+    (+ (exec (newminer n011 start-skeleton-3) $start-3-p $start-3-t))
+    (+ (exec (newminer n100 count-skeleton-2) $skeleton-2-p $skeleton-2-t))
+    (+ (exec (newminer n101 count-skeleton-3) $skeleton-3-p $skeleton-3-t))
+    (+ (exec (newminer n120 filter-skeleton) $filter-skeleton-p $filter-skeleton-t))
+    (+ (exec (newminer n200 specialize-skeleton-2) $specialize-2-p $specialize-2-t))
+    (+ (exec (newminer n201 specialize-skeleton-3) $specialize-3-p $specialize-3-t))
+    (+ (exec (newminer n210 remove-repeat-2) $drop-2-p $drop-2-t))
+    (+ (exec (newminer n211 remove-repeat-3a) $drop-3a-p $drop-3a-t))
+    (+ (exec (newminer n212 remove-repeat-3b) $drop-3b-p $drop-3b-t))
+    (+ (exec (newminer n213 remove-repeat-3c) $drop-3c-p $drop-3c-t))
+    (+ (exec (newminer n300 count-specializations) $count-p $count-t))
+    (+ (exec (newminer n400 filter-specializations) $filter-p $filter-t))
+    (+ (exec (newminer n410 emit-results) $emit-p $emit-t))))

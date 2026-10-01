@@ -17,7 +17,6 @@ run_one() {
   out_file="$out_dir/$miner-s$support-k$max_size.out.metta"
   if [[ "$miner" == newminer ]]; then
     sed -e "s/(INPUT MIN-SUPPORT 200)/(INPUT MIN-SUPPORT $support)/" \
-        -e 's/(INPUT MIN-UTILITY 1)/(INPUT MIN-UTILITY 1)/' \
         -e "s/(INPUT MAX-SIZE 3)/(INPUT MAX-SIZE $max_size)/" \
         "$root/experiments/soda-10k-run.metta" > "$case_file"
     set +e
@@ -27,7 +26,7 @@ run_one() {
       --steps 1000000 --instrumentation 0 >/dev/null
     status="$?"
     set -e
-    results="$(rg -c '^\(newminer-compressive ' "$out_file" 2>/dev/null || true)"
+    results="$(rg -c '^\(expanded-conjunct ' "$out_file" 2>/dev/null || true)"
   else
     sed -e "s/(INPUT MIN-SUPPORT 200)/(INPUT MIN-SUPPORT $support)/" \
         -e "s/(INPUT MAX-SIZE 3)/(INPUT MAX-SIZE $max_size)/" \
