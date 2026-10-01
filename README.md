@@ -1,25 +1,43 @@
 # newminer
 
-`newminer` is an isolated experiment in compression-first conjunctive pattern mining. It borrows the useful part of Stitch’s approach—corpus-guided top-down search and compression utility—without treating an unordered logical conjunction as an ordered syntax tree.
+`newminer` is an independent MM2/MORK experiment in compression-first
+conjunctive pattern mining. It intentionally uses the same stack as
+`Pattern-miner-mm2`: MeTTa/MM2 rules, MORK scheduling, and the MM2-Helper
+`count-fast` sink. It contains no Rust miner.
 
-The first scope is intentionally narrow: unary, subject-anchored MeTTa facts of the form `(Inheritance subject predicate)`. Each learned item is a parameterized conjunction over one subject. This is the correct smallest experiment for the Ugly Soda Drinker corpus.
+The first experiment is deliberately narrow: unary, subject-anchored facts of
+the form `(Inheritance subject predicate)`. That lets us compare a different
+search and selection algorithm without changing the runtime.
 
-## Why this differs from freq-miner
+## Algorithm
 
-`freq-miner` returns every conjunction that clears a support threshold. `newminer` enumerates candidates from vertical occurrence lists, but selects a small library by greedy non-overlapping rewriting. A frequent conjunction is selected only when its uses repay both the definition and call-site costs.
+The public request is `(run-newminer)`. The pipeline creates candidate
+conjunctions, counts support with MORK, and computes an explicit
+description-length utility. Unlike the existing frequency miner, the result
+contains that compression evidence instead of treating support as the final
+ranking.
 
-The algorithm keeps a safe support-derived upper bound during growth: extending a conjunction can only remove matching subjects. It also records facts consumed by each selected abstraction, preventing the usual redundant set of overlapping frequent patterns.
+The initial source handles pairs and triples. A partial conjunction's support is
+an upper bound for every extension, so support below `MIN-SUPPORT` is pruned
+before deeper growth. Each candidate has the following transparent model:
+
+```text
+utility = support × 2 × (literal_count - 1) - (2 + literal_count)
+```
+
+The current vertical slice publishes positive-utility candidates and has the
+support-gated top-down expansion needed for a fair MORK timing comparison.
+Greedy non-overlapping library rewriting is the next MM2 stage; until it lands,
+`newminer-compressive` is a scored candidate stream rather than a final
+selected library.
 
 ## Run
 
 ```sh
-cargo test
-cargo run -- generate
-cargo run -- mine --input data/ugly-soda-10k.metta --min-support 200 --max-literals 4 --iterations 4
+MORK_BIN=../MORK/target/release/mork scripts/run-tests.sh
+scripts/benchmark-soda-10k.sh
 ```
 
-The generator is deterministic and produces exactly 10,000 facts for 2,500 people. It writes a companion manifest containing the planted patterns and their supports. Generated data and reports are ignored by Git so every run is reproducible without committing a large fixture.
-
-## Current limitations
-
-This prototype does not yet support binary relations, multiple anchor variables, arbitrary unification, or the full lambda-calculus rewrite language of Stitch. Those are later stages. The current design keeps enough accounting and trace data to validate compression before broadening the pattern language.
+The test loads the small Ugly Soda Drinker fixture from the existing project
+only as test input; no miner source is shared or modified. The benchmark script
+generates a separate true 10K soda fixture, then runs it through MORK.
