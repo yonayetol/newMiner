@@ -36,6 +36,7 @@ selected library.
 ```sh
 MORK_BIN=../MORK/target/release/mork scripts/run-tests.sh
 scripts/benchmark-soda-10k.sh
+scripts/compare-soda-10k.sh
 ```
 
 The test loads the small Ugly Soda Drinker fixture from the existing project

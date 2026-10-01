@@ -14,5 +14,5 @@ start="$(date +%s)"
   --aux-path "$data_file" --aux-path "$root/src/newminer.metta" \
   --steps "${STEPS:-1000000}" --instrumentation 0 >/dev/null
 elapsed="$(( $(date +%s) - start ))"
-patterns="$(grep -Fc -- '(newminer-compressive' "$out_file" || true)"
+patterns="$(rg -c '^\(newminer-compressive ' "$out_file" || true)"
 printf 'newminer soda-10k: %ss, %s compressive candidates, output %s\n' "$elapsed" "$patterns" "$out_file"
