@@ -1,0 +1,13 @@
+[package]
+name = "newminer"
+version = "0.1.0"
+edition = "2024"
+description = "Compression-first conjunctive pattern mining experiments"
+license = "MIT"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "newminer"
+path = "src/main.rs"

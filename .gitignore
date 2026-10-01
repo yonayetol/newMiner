@@ -1,0 +1,4 @@
+/target/
+/data/*.metta
+/data/*.json
+/reports/
