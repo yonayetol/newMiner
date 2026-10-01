@@ -3,10 +3,11 @@
 ;; TEST-STEPS 200000
 
 (INPUT MIN-SUPPORT 2)
+(INPUT MIN-UTILITY 1)
 
-;; Pair: 5 ugly soda drinkers.  utility = 2*5 - 4 = 6.
+;; Pair: 9 human men. It is not covered by an equal-support triple.
 (EXPECTED-RESULT compressive-pair
-  (newminer-compressive 2 (sodaDrinker ugly) 5 6))
+  (newminer-compressive 2 (human man) 9 14))
 
 ;; Triple: 4 ugly human soda drinkers. utility = 4*4 - 5 = 11.
 (EXPECTED-RESULT compressive-triple

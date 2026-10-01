@@ -14,7 +14,7 @@ mkdir -p "$out_dir"
   --steps 200000 --instrumentation 0 >/dev/null
 
 for expected in \
-  '(newminer-compressive 2 (sodaDrinker ugly) 5 6)' \
+  '(newminer-compressive 2 (human man) 9 14)' \
   '(newminer-compressive 3 (human sodaDrinker ugly) 4 11)'; do
   grep -Fx -- "$expected" "$out_file" >/dev/null || {
     echo "missing: $expected" >&2

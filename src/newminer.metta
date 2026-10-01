@@ -43,8 +43,8 @@
         (count-fast (nm-support 2 ($left $right) $support) $support)
         (- (nm-support 2 ($left $right) 0)))))))
 
-;; Score pair candidates, publish positive compression, and retain only the
-;; support-passing parents for the next top-down expansion step.
+;; Score pair candidates and retain only support-passing parents for the next
+;; top-down expansion step.
 (DEF nm-score-pairs-fn
   (, (nm-support 2 $predicates $support)
      (INPUT MIN-SUPPORT $min-support))
@@ -59,10 +59,12 @@
     (- (nm-support 2 $predicates $support))))
 
 (DEF nm-publish-pairs-fn
-  (, (nm-pair-utility $predicates $support $utility))
+  (, (nm-pair-utility $predicates $support $utility)
+     (nm-pair-frequent $predicates $support true)
+     (INPUT MIN-UTILITY $min-utility))
   (O
     (pure (nm-pair-positive $predicates $support $utility $positive) $positive
-      (gt_i32 (i32_from_string $utility) (i32_from_string 0)))))
+      (ge_i32 (i32_from_string $utility) (i32_from_string $min-utility)))))
 
 (DEF nm-emit-pairs-fn
   (, (nm-pair-positive $predicates $support $utility true))
@@ -103,7 +105,8 @@
         (- (nm-support 3 ($left $middle $right) 0)))))))
 
 (DEF nm-score-triples-fn
-  (, (nm-support 3 $predicates $support))
+  (, (nm-support 3 $predicates $support)
+     (INPUT MIN-SUPPORT $min-support))
   (O
     (pure (nm-triple-utility $predicates $support $utility) $utility
       (i32_to_string
@@ -112,17 +115,40 @@
             (sum_i32 (i32_from_string $support) (i32_from_string $support))
             (sum_i32 (i32_from_string $support) (i32_from_string $support)))
           (i32_from_string 5))))
+    (pure (nm-triple-frequent $predicates $support $frequent) $frequent
+      (ge_i32 (i32_from_string $support) (i32_from_string $min-support)))
     (- (nm-support 3 $predicates $support))))
 
 (DEF nm-publish-triples-fn
-  (, (nm-triple-utility $predicates $support $utility))
+  (, (nm-triple-utility $predicates $support $utility)
+     (nm-triple-frequent $predicates $support true)
+     (INPUT MIN-UTILITY $min-utility))
   (O
     (pure (nm-triple-positive $predicates $support $utility $positive) $positive
-      (gt_i32 (i32_from_string $utility) (i32_from_string 0)))))
+      (ge_i32 (i32_from_string $utility) (i32_from_string $min-utility)))))
 
 (DEF nm-emit-triples-fn
   (, (nm-triple-positive $predicates $support $utility true))
   (O (+ (newminer-compressive 3 $predicates $support $utility))))
+
+;; A pair is unnecessary when a strict triple extension has identical support:
+;; every occurrence of the pair already occurs in the richer triple. This is
+;; the unary equivalent of conjunction-expansion's coverage/redundancy filter.
+;; Separate positional rules handle the sorted predicate representation.
+(DEF nm-drop-covered-pair-12-fn
+  (, (nm-pair-positive ($first $second) $support $utility true)
+     (nm-triple-positive ($first $second $third) $support $triple-utility true))
+  (O (- (nm-pair-positive ($first $second) $support $utility true))))
+
+(DEF nm-drop-covered-pair-13-fn
+  (, (nm-pair-positive ($first $third) $support $utility true)
+     (nm-triple-positive ($first $second $third) $support $triple-utility true))
+  (O (- (nm-pair-positive ($first $third) $support $utility true))))
+
+(DEF nm-drop-covered-pair-23-fn
+  (, (nm-pair-positive ($second $third) $support $utility true)
+     (nm-triple-positive ($first $second $third) $support $triple-utility true))
+  (O (- (nm-pair-positive ($second $third) $support $utility true))))
 
 (DEF newminer-fn
   (, (run-newminer)
@@ -139,7 +165,10 @@
      (DEF nm-count-triples-fn $triple-count-p $triple-count-t)
      (DEF nm-score-triples-fn $triple-score-p $triple-score-t)
      (DEF nm-publish-triples-fn $triple-publish-p $triple-publish-t)
-     (DEF nm-emit-triples-fn $triple-emit-p $triple-emit-t))
+     (DEF nm-emit-triples-fn $triple-emit-p $triple-emit-t)
+     (DEF nm-drop-covered-pair-12-fn $covered-12-p $covered-12-t)
+     (DEF nm-drop-covered-pair-13-fn $covered-13-p $covered-13-t)
+     (DEF nm-drop-covered-pair-23-fn $covered-23-p $covered-23-t))
   (O
     (- (run-newminer))
     (+ (exec (newminer n010 seed-pairs) $seed-p $seed-t))
@@ -147,7 +176,6 @@
     (+ (exec (newminer n100 count-pairs) $pair-count-p $pair-count-t))
     (+ (exec (newminer n200 score-pairs) $pair-score-p $pair-score-t))
     (+ (exec (newminer n220 publish-pairs) $pair-publish-p $pair-publish-t))
-    (+ (exec (newminer n230 emit-pairs) $pair-emit-p $pair-emit-t))
     (+ (exec (newminer n300 expand-support-passing-pairs) $expand-p $expand-t))
     (+ (exec (newminer n310 drop-first-second-triples) $triple-first-second-p $triple-first-second-t))
     (+ (exec (newminer n311 drop-first-third-triples) $triple-first-third-p $triple-first-third-t))
@@ -155,4 +183,8 @@
     (+ (exec (newminer n400 count-triples) $triple-count-p $triple-count-t))
     (+ (exec (newminer n500 score-triples) $triple-score-p $triple-score-t))
     (+ (exec (newminer n520 publish-triples) $triple-publish-p $triple-publish-t))
-    (+ (exec (newminer n530 emit-triples) $triple-emit-p $triple-emit-t))))
+    (+ (exec (newminer n540 drop-covered-pairs-12) $covered-12-p $covered-12-t))
+    (+ (exec (newminer n541 drop-covered-pairs-13) $covered-13-p $covered-13-t))
+    (+ (exec (newminer n542 drop-covered-pairs-23) $covered-23-p $covered-23-t))
+    (+ (exec (newminer n600 emit-triples) $triple-emit-p $triple-emit-t))
+    (+ (exec (newminer n601 emit-pairs) $pair-emit-p $pair-emit-t))))
