@@ -31,6 +31,6 @@ start="$(date +%s)"
 elapsed="$(( $(date +%s) - start ))"
 patterns="$(rg -c '^\(expanded-conjunct ' "$out_file" || true)"
 conjunction_file="$conjunction_dir/soda-10k-support-${min_support}-size-${max_size}.metta"
-cp "$out_file" "$conjunction_file"
+rg '^\(expanded-conjunct ' "$out_file" > "$conjunction_file" || :
 printf 'newminer soda-10k: min-support=%s max-size=%s; %ss, %s conjunctions, output %s\n' \
   "$min_support" "$max_size" "$elapsed" "$patterns" "$conjunction_file"

@@ -27,7 +27,8 @@ for support in $supports; do
       --aux-path "$root/src/generic-topdown.metta" \
       --steps "${STEPS:-1000000}" --instrumentation 0 >/dev/null
   seed_support="$(rg '^\(expanded-conjunct 1 \(\(regulates ' "$out_dir/newminer-s${support}.out.metta" | sed -E 's/.*\) ([0-9]+)\)$/\1/' | head -1 || true)"
-  cp "$out_dir/newminer-s${support}.out.metta" "$conjunction_dir/edges-gene-regulates-10k-regulates-support-${support}-size-1.metta"
+  rg '^\(expanded-conjunct ' "$out_dir/newminer-s${support}.out.metta" \
+    > "$conjunction_dir/edges-gene-regulates-10k-regulates-support-${support}-size-1.metta" || :
   printf 'newminer\t%s\t0\t%s\t%s\n' "$support" "$(cat "$time_file")" "${seed_support:-0}" >> "$out_dir/results.tsv"
   rm -f "$case_file" "$time_file"
 done
