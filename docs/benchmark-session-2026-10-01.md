@@ -62,12 +62,34 @@ SUPPORTS='25 50 100 400 800 1000' \
 These runs exercise newminer's implemented automatic soda `Inheritance`
 topologies, rather than the generic seed path.
 
-| Support | Max size | Wall | Peak RSS | Results |
+| Support | Max size | Wall | Results | Conjunction output |
 | ---: | ---: | ---: | ---: | ---: |
-| 50 | 2 | 0.80 s | 8,220 KiB | 91 |
-| 100 | 2 | 0.80 s | 8,108 KiB | 67 |
-| 50 | 3 | 2.11 s | 8,308 KiB | 86 |
-| 100 | 3 | 2.31 s | 8,188 KiB | 30 |
+| 50 | 2 | 1 s | 91 | `soda-10k-support-50-size-2.metta` |
+| 100 | 2 | 1 s | 67 | `soda-10k-support-100-size-2.metta` |
+| 200 | 2 | 1 s | 43 | `soda-10k-support-200-size-2.metta` |
+| 50 | 3 | 3 s | 86 | `soda-10k-support-50-size-3.metta` |
+| 100 | 3 | 2 s | 30 | `soda-10k-support-100-size-3.metta` |
+| 200 | 3 | 2 s | 14 | `soda-10k-support-200-size-3.metta` |
 
 The corresponding normal MM2 runs completed at roughly 46–47 seconds for
 size two and timed out after 120 seconds for size three in this workspace.
+
+## Available local datasets from the Pattern-miner benchmark record
+
+The benchmark record also names `edges-gene-regulates-gene-100k.metta`,
+`galaxy.metta`, and `FREQ-10K.metta`; those files are server-only in this
+workspace and were not substituted with synthetic data. The two available
+local fixtures were run here: Ugly Soda 10K and edge gene-regulates 10K.
+
+Every benchmark runner copies its complete MORK output into
+`conjuncts-output/` using a descriptive name. The directory currently holds
+the six soda files listed above and these edge files:
+
+```text
+edges-gene-regulates-10k-regulates-support-25-size-1.metta
+edges-gene-regulates-10k-regulates-support-50-size-1.metta
+edges-gene-regulates-10k-regulates-support-100-size-1.metta
+edges-gene-regulates-10k-regulates-support-400-size-1.metta
+edges-gene-regulates-10k-regulates-support-800-size-1.metta
+edges-gene-regulates-10k-regulates-support-1000-size-1.metta
+```
