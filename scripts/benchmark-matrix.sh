@@ -6,6 +6,8 @@ mork_bin="${MORK_BIN:-$root/../MORK/target/release/mork}"
 data_file="$root/data/ugly-sodaDrinker-10k.metta"
 out_dir="${OUT_DIR:-$root/out/matrix}"
 timeout_seconds="${TIMEOUT_SECONDS:-120}"
+supports="${SUPPORTS:-100 50}"
+max_sizes="${MAX_SIZES:-2 3}"
 mkdir -p "$out_dir"
 "$root/scripts/generate-soda-10k.sh" "$data_file" >/dev/null
 printf 'miner\tmin_support\tmax_size\tstatus\twall_s\tuser_s\tsys_s\tpeak_rss_kib\tresults\n' > "$out_dir/results.tsv"
@@ -53,8 +55,8 @@ run_one() {
   fi
 }
 
-for support in 100 50; do
-  for max_size in 2 3; do
+for support in $supports; do
+  for max_size in $max_sizes; do
     echo "RUN newminer support=$support size=$max_size"
     run_one newminer "$support" "$max_size"
     echo "RUN freq-miner support=$support size=$max_size"
