@@ -35,8 +35,7 @@ scripts/benchmark-edges-gene-regulates-10k.sh
 
 `data/edges-gene-regulates-gene-10k.metta` is a local-only heterogeneous
 fixture copied from Pattern-miner-mm2. It is intentionally ignored by Git.
-The edge benchmark exercises the nested `database(regulates(gene, gene),
-source)` template. The current normal MM2 miner entry point is seeded with an
+The edge benchmark exercises the nested `regulates(gene, gene)` template. The current normal MM2 miner entry point is seeded with an
 `Inheritance` pattern and therefore cannot provide a meaningful full-mining
 comparison for this heterogeneous dataset yet.
 

@@ -24,7 +24,7 @@ for support in $supports; do
       --aux-path "$data_file" --aux-path "$root/src/newminer.metta" \
       --aux-path "$root/src/generic-topdown.metta" \
       --steps "${STEPS:-1000000}" --instrumentation 0 >/dev/null
-  seed_support="$(rg '^\(expanded-conjunct 1 \(\(database ' "$out_dir/newminer-s${support}.out.metta" | sed -E 's/.*\) ([0-9]+)\)$/\1/' | head -1 || true)"
+  seed_support="$(rg '^\(expanded-conjunct 1 \(\(regulates ' "$out_dir/newminer-s${support}.out.metta" | sed -E 's/.*\) ([0-9]+)\)$/\1/' | head -1 || true)"
   printf 'newminer\t%s\t0\t%s\t%s\n' "$support" "$(cat "$time_file")" "${seed_support:-0}" >> "$out_dir/results.tsv"
   rm -f "$case_file" "$time_file"
 done

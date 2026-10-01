@@ -3,9 +3,9 @@
 (INPUT MIN-SUPPORT 50)
 (INPUT MAX-SIZE 2)
 
-;; database(regulates(gene x, gene y), source)
-(newminer-generic-seed database-regulates
- ((database (regulates (gene (var 0)) (gene (var 1))) (var 2))))
+;; regulates(gene x, gene y)
+(newminer-generic-seed regulates
+ ((regulates (gene (var 0)) (gene (var 1)))))
 
 (run-newminer)
 
