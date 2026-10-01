@@ -25,6 +25,7 @@ run_one() {
     /usr/bin/time -f '%e\t%U\t%S\t%M' -o "$time_file" \
       timeout "${timeout_seconds}s" "$mork_bin" run "$case_file" "$out_file" \
       --aux-path "$data_file" --aux-path "$root/src/newminer.metta" \
+      --aux-path "$root/src/generic-topdown.metta" \
       --steps 1000000 --instrumentation 0 >/dev/null
     status="$?"
     set -e

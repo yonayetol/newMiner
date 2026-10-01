@@ -11,6 +11,7 @@ mkdir -p "$out_dir"
 "$mork_bin" run "$case_file" "$out_file" \
   --aux-path "$root/../Pattern-miner-mm2/data/ugly-sodaDrinker.metta" \
   --aux-path "$root/src/newminer.metta" \
+  --aux-path "$root/src/generic-topdown.metta" \
   --steps 200000 --instrumentation 0 >/dev/null
 
 for expected in \
@@ -22,3 +23,17 @@ for expected in \
   }
 done
 echo "PASS newminer MM2 smoke test"
+
+generic_out_file="$out_dir/generic-nested.out.metta"
+"$mork_bin" run "$root/tests/generic-nested-test.metta" "$generic_out_file" \
+  --aux-path "$root/src/newminer.metta" \
+  --aux-path "$root/src/generic-topdown.metta" \
+  --steps 200000 --instrumentation 0 >/dev/null
+
+generic_expected='(expanded-conjunct 2 ((Owns (var 0) (Cup tea)) (Likes (var 0) (Recipe tea (With soda)))) 2)'
+grep -Fx -- "$generic_expected" "$generic_out_file" >/dev/null || {
+  echo "missing generic nested result: $generic_expected" >&2
+  echo "output: $generic_out_file" >&2
+  exit 1
+}
+echo "PASS generic nested MM2 test"

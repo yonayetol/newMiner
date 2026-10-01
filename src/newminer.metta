@@ -166,7 +166,8 @@
      (DEF nm-drop-repeat-3-c-fn $drop-3c-p $drop-3c-t)
      (DEF nm-count-candidates-fn $count-p $count-t)
      (DEF nm-filter-candidates-fn $filter-p $filter-t)
-     (DEF nm-emit-results-fn $emit-p $emit-t))
+     (DEF nm-emit-results-fn $emit-p $emit-t)
+     (DEF generic-topdown-fn $generic-p $generic-t))
   (O
     (- (run-newminer))
     (+ (exec (newminer n010 start-skeleton-2) $start-2-p $start-2-t))
@@ -185,4 +186,5 @@
     (+ (exec (newminer n213 remove-repeat-3c) $drop-3c-p $drop-3c-t))
     (+ (exec (newminer n300 count-specializations) $count-p $count-t))
     (+ (exec (newminer n400 filter-specializations) $filter-p $filter-t))
-    (+ (exec (newminer n410 emit-results) $emit-p $emit-t))))
+    (+ (exec (newminer n410 emit-results) $emit-p $emit-t))
+    (+ (exec (newminer g001 run-generic-topdown) $generic-p $generic-t))))

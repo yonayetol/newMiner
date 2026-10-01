@@ -24,6 +24,7 @@ mkdir -p "$out_dir"
 start="$(date +%s)"
 "$mork_bin" run "$case_file" "$out_file" \
   --aux-path "$data_file" --aux-path "$root/src/newminer.metta" \
+  --aux-path "$root/src/generic-topdown.metta" \
   --steps "${STEPS:-1000000}" --instrumentation 0 >/dev/null
 elapsed="$(( $(date +%s) - start ))"
 patterns="$(rg -c '^\(expanded-conjunct ' "$out_file" || true)"
