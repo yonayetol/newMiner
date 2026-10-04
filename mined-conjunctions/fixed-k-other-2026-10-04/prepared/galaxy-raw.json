@@ -1,0 +1,8 @@
+{
+  "source": "/home/yonas/Desktop/coding/mm2/newminer/data/galaxy.metta",
+  "source_sha256": "d948b45c5355a858d3687a659d1694752a9d77f2178b35011b0a575aaedbe7b8",
+  "output": "/home/yonas/Desktop/coding/mm2/newminer/out/fixed-k-other-20261004-131009/prepared/galaxy-raw.metta",
+  "output_sha256": "d84947b6328bd6e29b1ba8988e8c7bcefd3b201c83200ce0e9a0614658c05e4d",
+  "facts": 15943,
+  "excluded_non_fact_lines": 1060
+}

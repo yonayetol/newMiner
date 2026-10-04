@@ -1,0 +1,2 @@
+Command exited with non-zero status 2
+31.05 30.55 0.34 313084

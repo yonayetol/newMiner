@@ -10,6 +10,8 @@ The later [conjunction filters](fixed-size-top-down-filtering-2026-10-04.md)
 remove abstract and embedded-clause outputs. A full 10K K=2 rerun produced the
 same 236,492 lines byte-for-byte in 44.36 seconds; the timing difference is
 not a controlled speedup estimate.
+The current fixed-K miner's [other-dataset results](fixed-size-top-down-other-datasets-2026-10-04.md)
+include a completed Galaxy K=2 run and three Edges/FREQ timeout records.
 
 NewMiner: generic pipeline, measured 2026-10-03, error-level logging, 2 GiB
 memory cap, no swap, 600-second limit per case. All nine cases completed.

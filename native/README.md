@@ -57,6 +57,8 @@ Implemented optimizations:
 - Batched local-value frequency histograms giving sound product upper bounds
   before queuing constant specializations. These are bounds, not exact joint counts.
 - A row-bounded clause-query cache, state limit, intermediate-row limit and timeout.
+- The default clause-query and projection cache budgets are 300,000 rows each;
+  the benchmark process cap still bounds actual memory use.
 - Immutable shared query rows: cache hits do not deep-copy relations.
 - Cached valuation histograms and grouped projections; lazy domain intersections
   start with the smallest histogram. Whole-domain upper bounds skip impossible

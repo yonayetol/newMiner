@@ -343,7 +343,7 @@ impl Default for Limits {
         Self {
             states: 200_000,
             rows: 200_000,
-            cache_rows: 100_000,
+            cache_rows: 300_000,
             seconds: 300,
         }
     }
