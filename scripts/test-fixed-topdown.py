@@ -41,6 +41,36 @@ def vars_in(t):
 def eligible(p):
     if any(not isinstance(c, tuple) or not vars_in(c) for c in p) or len(set(p)) != len(p):
         return False
+    def subtrees(term):
+        yield term
+        if isinstance(term, tuple):
+            for part in term:
+                yield from subtrees(part)
+    if any(clause in subtrees(other) for i, clause in enumerate(p)
+           for j, other in enumerate(p) if i != j):
+        return False
+    def witness(pattern, specific, mapped):
+        if isinstance(pattern, Var):
+            if pattern.id in mapped and mapped[pattern.id] != specific:
+                return None
+            mapped[pattern.id] = specific
+            return {pattern.id} if pattern == specific else set()
+        if isinstance(pattern, tuple):
+            if not isinstance(specific, tuple) or len(pattern) != len(specific):
+                return None
+            covered = set()
+            for left, right in zip(pattern, specific):
+                current = witness(left, right, mapped)
+                if current is None:
+                    return None
+                covered |= current
+            return covered
+        return set() if pattern == specific else None
+    if any(vars_in(clause) <= set().union(*(
+               (witness(clause, other, {}) or set()) for j, other in enumerate(p)
+               if i != j and clause != other))
+           for i, clause in enumerate(p)):
+        return False
     reached = {0}
     while True:
         following = reached | {i for i, c in enumerate(p)
@@ -155,6 +185,7 @@ def main():
         ('mixed-arity', [('R', 'a'), ('T', 'a', 'b'), ('R', 'a')], (1, 2), (1, 2)),
         ('overlapping-head-values', [('a', 'a'), ('a', 'b'), ('b', 'a')], (2, 3), (1, 2)),
         ('incompatible-nested-domains', [('R', ('X', 'a')), ('S', ('X', 'b'))], (2,), (1, 2)),
+        ('embedded-clause', [('R', 'a'), ('S', ('R', 'a'))], (2,), (1, 2)),
     ]
     with tempfile.TemporaryDirectory(prefix='fixed-k-oracle-') as temp:
         temp = Path(temp)

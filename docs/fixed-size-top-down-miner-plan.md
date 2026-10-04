@@ -234,9 +234,11 @@ Do not confuse an invalid output with a dead search branch.
 - **Repeated identical clauses:** never silently collapse K slots into fewer
   slots. Preserve multiplicity in search keys and support calculations; reject
   duplicate-clause final outputs under the requested K-distinct-clause contract.
-- **Other “redundancy” rules:** do not carry over the old normalizer's subsumption
-  and subtree deletion rules without a separate semantic justification. A clause
-  that appears logically redundant can still change binding-count support.
+- **Subtree clause:** if an entire clause occurs unchanged inside another,
+  reject the branch; global substitutions preserve this repetition.
+- **Covered abstract clause:** exclude it from output when every variable is
+  preserved by at least one distinct compatible specialization witness.
+  Continue searching: later substitutions can break a witness match.
 
 Output a state when it has K distinct, structured clauses, at least one variable
 per clause, a connected clause graph, and support >= threshold. Continue exploring

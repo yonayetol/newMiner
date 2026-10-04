@@ -165,6 +165,10 @@ pub fn canonical(pattern: &[Term]) -> Pattern {
 }
 
 pub fn output_eligible(p: &[Term]) -> bool {
+    output_eligible_for_input(p, true)
+}
+
+fn output_eligible_for_input(p: &[Term], nested_facts: bool) -> bool {
     if p.is_empty()
         || p.iter()
             .any(|c| !matches!(c, Term::Expr(_)) || c.variables().is_empty())
@@ -172,6 +176,9 @@ pub fn output_eligible(p: &[Term]) -> bool {
         return false;
     }
     if p.iter().collect::<HashSet<_>>().len() != p.len() {
+        return false;
+    }
+    if nested_facts && has_subtree_clause(p) {
         return false;
     }
     let sets: Vec<_> = p.iter().map(Term::variables).collect();
@@ -184,9 +191,76 @@ pub fn output_eligible(p: &[Term]) -> bool {
             }
         }
         if reached.len() == old {
-            return old == p.len();
+            // With only one distinct witness, covering every variable would
+            // require an identical clause. Two witnesses require K >= 3.
+            return old == p.len() && (p.len() < 3 || !has_abstract_clause(p));
         }
     }
+}
+
+fn contains_subtree(haystack: &Term, needle: &Term) -> bool {
+    haystack == needle
+        || matches!(haystack, Term::Expr(xs) if xs.iter().any(|x| contains_subtree(x, needle)))
+}
+
+/// Equality of the subtree survives every global variable specialization.
+fn has_subtree_clause(p: &[Term]) -> bool {
+    p.iter().enumerate().any(|(i, clause)| {
+        p.iter()
+            .enumerate()
+            .any(|(j, other)| i != j && contains_subtree(other, clause))
+    })
+}
+
+/// A witness preserves a variable at its position while specializing other
+/// positions of the candidate clause. Only preserved variables are covered.
+fn witness_covers(
+    candidate: &Term,
+    witness: &Term,
+    mapped: &mut BTreeMap<usize, Term>,
+    covered: &mut BTreeSet<usize>,
+) -> bool {
+    match (candidate, witness) {
+        (Term::Var(v), term) => {
+            if let Some(previous) = mapped.get(v) {
+                if previous != term {
+                    return false;
+                }
+            } else {
+                mapped.insert(*v, term.clone());
+            }
+            if term == candidate {
+                covered.insert(*v);
+            }
+            true
+        }
+        (Term::Symbol(a), Term::Symbol(b)) => a == b,
+        (Term::Expr(a), Term::Expr(b)) if a.len() == b.len() => a
+            .iter()
+            .zip(b)
+            .all(|(a, b)| witness_covers(a, b, mapped, covered)),
+        _ => false,
+    }
+}
+
+fn has_abstract_clause(p: &[Term]) -> bool {
+    p.iter().enumerate().any(|(i, clause)| {
+        let vars = clause.variables();
+        !vars.is_empty() && {
+            let mut covered = BTreeSet::new();
+            for (j, witness) in p.iter().enumerate() {
+                if i != j {
+                    let mut here = BTreeSet::new();
+                    let mut mapped = BTreeMap::new();
+                    if witness_covers(clause, witness, &mut mapped, &mut here) && witness != clause
+                    {
+                        covered.extend(here);
+                    }
+                }
+            }
+            vars.is_subset(&covered)
+        }
+    })
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Hash)]
@@ -295,6 +369,7 @@ pub struct Stats {
 
 pub struct Miner {
     facts: Vec<Term>,
+    nested_facts: bool,
     index: HashMap<Constraint, Vec<usize>>,
     cache: HashMap<Term, Query>,
     cache_rows: usize,
@@ -321,6 +396,9 @@ impl Miner {
             .collect::<BTreeSet<_>>()
             .into_iter()
             .collect();
+        let nested_facts = facts.iter().any(|fact| {
+            matches!(fact, Term::Expr(xs) if xs.iter().any(|part| matches!(part, Term::Expr(_))))
+        });
         let mut index: HashMap<Constraint, Vec<usize>> = HashMap::new();
         fn visit(
             t: &Term,
@@ -352,6 +430,7 @@ impl Miner {
         }
         Ok(Self {
             facts,
+            nested_facts,
             index,
             cache: HashMap::new(),
             cache_rows: 0,
@@ -700,7 +779,7 @@ impl Miner {
                 continue;
             }
             self.stats.frequent += 1;
-            if output_eligible(&p) {
+            if output_eligible_for_input(&p, self.nested_facts) {
                 outputs.insert(p.clone(), support);
             }
             let mut schedule = |child: Pattern, stats: &mut Stats| -> Result<()> {
@@ -708,6 +787,10 @@ impl Miner {
                     return Err("time limit reached; search incomplete".into());
                 }
                 if child.iter().any(|c| c.variables().is_empty()) {
+                    stats.pruned_ground += 1;
+                    return Ok(());
+                }
+                if self.nested_facts && has_subtree_clause(&child) {
                     stats.pruned_ground += 1;
                     return Ok(());
                 }

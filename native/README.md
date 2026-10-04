@@ -32,6 +32,15 @@ K distinct expression clauses, a variable in each clause, and connectedness via
 variables (including head and nested positions). Frequent general patterns are
 emitted as well as their frequent specializations.
 
+Output also excludes constant clauses, clauses duplicated inside another
+clause's subtree, and clauses whose variables are each covered by a distinct
+compatible specialization witness. Exact subtree repetition is pruned during
+search because global specialization preserves it. Abstract clauses are checked
+at output time: a descendant can stop being abstract. The subtree check is
+skipped for flat input facts, where nested clause repetition cannot occur.
+See the [filtering checks](../docs/fixed-size-top-down-filtering-2026-10-04.md)
+for examples and measured output differences.
+
 Raw ground facts live in a separate immutable Rust-owned index. There are no
 FACT wrappers, embedded executable rules, old specializer imports, or catalogs
 of frequent single patterns. Clause query relations are cached only to evaluate

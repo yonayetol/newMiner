@@ -6,6 +6,8 @@ records the current implementation: identical 11,029 outputs in the controlled
 600-fact comparison (6.12 → 1.82 seconds), and a completed filtered Soda 10K run
 (K=2, support=100): 236,492 conjunctions in 51.17 seconds. Its broader pattern
 language means these counts are not directly interchangeable with this table.
+The later [conjunction filters](fixed-size-top-down-filtering-2026-10-04.md)
+remove abstract and embedded-clause outputs; their full 10K timing is pending.
 
 NewMiner: generic pipeline, measured 2026-10-03, error-level logging, 2 GiB
 memory cap, no swap, 600-second limit per case. All nine cases completed.

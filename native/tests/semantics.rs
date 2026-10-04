@@ -70,6 +70,36 @@ fn output_connectivity_is_transitive_and_includes_nested_variables() {
 }
 
 #[test]
+fn excludes_subtree_and_abstract_clauses_without_losing_descendants() {
+    let subtree = vec![
+        e(vec![s("R"), v(0)]),
+        e(vec![s("S"), e(vec![s("R"), v(0)])]),
+    ];
+    assert!(!output_eligible(&subtree));
+    let abstract_three = vec![
+        e(vec![s("Inheritance"), v(0), v(1)]),
+        e(vec![s("Inheritance"), v(0), s("pet")]),
+        e(vec![s("Inheritance"), s("cat"), v(1)]),
+    ];
+    assert!(!output_eligible(&abstract_three));
+    assert!(output_eligible(
+        &[e(vec![v(0), v(0)]), e(vec![v(0), v(1)]),]
+    ));
+    let refined = vec![
+        e(vec![s("Inheritance"), v(0), e(vec![s("Z"), v(2)])]),
+        abstract_three[1].clone(),
+        e(vec![s("Inheritance"), s("cat"), e(vec![s("Z"), v(2)])]),
+    ];
+    assert!(output_eligible(&refined));
+    let mut miner = miner("(R (X a)) (R b) (S (R (X a)))");
+    let still_valid = vec![
+        e(vec![s("R"), e(vec![s("X"), v(0)])]),
+        e(vec![s("S"), e(vec![s("R"), e(vec![s("X"), s("a")])])]),
+    ];
+    assert_eq!(miner.support(&still_valid).unwrap(), 1);
+}
+
+#[test]
 fn nested_expansion_and_sharing_are_global() {
     let mut m = miner("(R (DNA (gene 20))) (S (DNA (gene 20))) (S (DNA (gene 21)))");
     let parent = vec![e(vec![s("R"), v(0)]), e(vec![s("S"), v(0)])];
