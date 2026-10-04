@@ -118,3 +118,49 @@ fn variable_heads_are_outputs_not_hardcoded_predicates() {
     let p = vec![e(vec![v(0), s("a")])];
     assert_eq!(m.mine(1, 2).unwrap().get(&canonical(&p)), Some(&2));
 }
+
+#[test]
+fn warm_queries_reuse_histograms_and_grouped_projections() {
+    let mut m = miner("(R a x) (R a y) (R b x) (S a x)");
+    let p = vec![e(vec![s("R"), v(0), v(1)]), e(vec![s("R"), v(0), v(2)])];
+    assert_eq!(m.support(&p).unwrap(), 5);
+    let scans = m.stats.histogram_rows;
+    let facts = m.stats.fact_checks;
+    let hits = m.stats.projection_cache_hits;
+    for _ in 0..20 {
+        assert_eq!(m.support(&p).unwrap(), 5);
+    }
+    assert_eq!(m.stats.histogram_rows, scans);
+    assert_eq!(m.stats.fact_checks, facts);
+    assert_eq!(m.stats.projection_cache_hits - hits, 40);
+}
+
+#[test]
+fn disabling_caches_preserves_complete_results() {
+    let facts = parse_facts("(R a b) (R b a) (S a b)").unwrap();
+    let mut cached = Miner::new(facts.clone(), Limits::default()).unwrap();
+    let mut uncached = Miner::new(
+        facts,
+        Limits {
+            cache_rows: 0,
+            ..Limits::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(cached.mine(3, 1).unwrap(), uncached.mine(3, 1).unwrap());
+}
+
+#[test]
+fn projected_counts_do_not_confuse_private_and_shared_columns() {
+    let mut m = miner("(R a x) (R a y) (R b x)");
+    let private = vec![e(vec![s("R"), v(0), v(1)]), e(vec![s("R"), v(2), v(3)])];
+    let subject = vec![private[0].clone(), e(vec![s("R"), v(0), v(2)])];
+    let object = vec![private[0].clone(), e(vec![s("R"), v(2), v(1)])];
+    let identical = vec![private[0].clone(), private[0].clone()];
+    for _ in 0..3 {
+        assert_eq!(m.support(&private).unwrap(), 9);
+        assert_eq!(m.support(&subject).unwrap(), 5);
+        assert_eq!(m.support(&object).unwrap(), 5);
+        assert_eq!(m.support(&identical).unwrap(), 3);
+    }
+}

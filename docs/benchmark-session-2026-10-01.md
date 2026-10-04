@@ -1,5 +1,12 @@
 # Existing miner vs. NewMiner benchmark
 
+This table records the **legacy generic pipeline**, not the new fixed-K miner.
+The [fixed-K optimization comparison](fixed-size-top-down-optimization-2026-10-04.md)
+records the current implementation: identical 11,029 outputs in the controlled
+600-fact comparison (6.12 → 1.82 seconds), and a completed filtered Soda 10K run
+(K=2, support=100): 236,492 conjunctions in 51.17 seconds. Its broader pattern
+language means these counts are not directly interchangeable with this table.
+
 NewMiner: generic pipeline, measured 2026-10-03, error-level logging, 2 GiB
 memory cap, no swap, 600-second limit per case. All nine cases completed.
 Existing values come from the [recorded server benchmark](../../Pattern-miner-mm2/docs/benchmark-session-2026-10-01.md):

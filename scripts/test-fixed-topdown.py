@@ -153,6 +153,8 @@ def main():
         ('nested', [('R', ('DNA', ('gene', '20'))), ('S', ('DNA', ('gene', '20'))), ('S', ('DNA', ('gene', '21')))], (1, 2), (1, 2)),
         ('rare-clause', [('R', 'a', 'b'), ('S', 'a', 'c'), ('S', 'a', 'd'), ('S', 'a', 'e')], (2,), (3,)),
         ('mixed-arity', [('R', 'a'), ('T', 'a', 'b'), ('R', 'a')], (1, 2), (1, 2)),
+        ('overlapping-head-values', [('a', 'a'), ('a', 'b'), ('b', 'a')], (2, 3), (1, 2)),
+        ('incompatible-nested-domains', [('R', ('X', 'a')), ('S', ('X', 'b'))], (2,), (1, 2)),
     ]
     with tempfile.TemporaryDirectory(prefix='fixed-k-oracle-') as temp:
         temp = Path(temp)

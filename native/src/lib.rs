@@ -1,6 +1,7 @@
 //! Fixed-K whole-conjunction specialization over an isolated ground database.
 //! No single-pattern mining stage and no dependencies on the legacy miner.
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 #[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
@@ -11,7 +12,7 @@ pub enum Term {
 }
 pub type Pattern = Vec<Term>;
 pub type Count = u128;
-type Domains = BTreeMap<usize, BTreeMap<Term, Count>>;
+type Domains = BTreeMap<usize, Domain>;
 pub type Result<T> = std::result::Result<T, String>;
 
 impl Term {
@@ -197,7 +198,56 @@ enum Constraint {
 #[derive(Clone)]
 struct Relation {
     vars: Vec<usize>,
-    rows: BTreeMap<Vec<Term>, Count>,
+    rows: Rc<BTreeMap<Vec<Term>, Count>>,
+}
+
+struct Histogram {
+    values: BTreeMap<Term, Count>,
+    shapes: BTreeSet<usize>,
+    max_count: Count,
+}
+
+#[derive(Clone)]
+struct Query {
+    relation: Relation,
+    histograms: Vec<Rc<Histogram>>,
+    total: Count,
+}
+
+/// A lazy intersection of cached valuation histograms. Never clone whole
+/// domains or rescan fact rows to construct bounds for another search state.
+struct Domain {
+    sources: Vec<Rc<Histogram>>,
+    multiplier: Count,
+}
+
+impl Domain {
+    fn values(&self) -> impl Iterator<Item = (&Term, Count)> {
+        self.sources[0].values.iter().filter_map(|(value, n)| {
+            let mut bound = self.multiplier.saturating_mul(*n);
+            for h in &self.sources[1..] {
+                bound = bound.saturating_mul(*h.values.get(value)?);
+            }
+            Some((value, bound))
+        })
+    }
+    fn contains(&self, value: &Term) -> bool {
+        self.sources.iter().all(|h| h.values.contains_key(value))
+    }
+    fn max_bound(&self) -> Count {
+        self.sources
+            .iter()
+            .fold(self.multiplier, |n, h| n.saturating_mul(h.max_count))
+    }
+    fn shapes(&self) -> impl Iterator<Item = usize> + '_ {
+        // An arity intersection is a conservative superset when values differ.
+        // Every generated shape still receives exact whole-query evaluation.
+        self.sources[0]
+            .shapes
+            .iter()
+            .copied()
+            .filter(|a| self.sources[1..].iter().all(|h| h.shapes.contains(a)))
+    }
 }
 
 fn add(a: Count, b: Count) -> Result<Count> {
@@ -235,6 +285,8 @@ pub struct Stats {
     pub domain_rejections: usize,
     pub duplicates: usize,
     pub query_cache_hits: usize,
+    pub projection_cache_hits: usize,
+    pub histogram_rows: usize,
     pub fact_checks: usize,
     pub join_pairs: usize,
     pub max_frontier: usize,
@@ -244,8 +296,10 @@ pub struct Stats {
 pub struct Miner {
     facts: Vec<Term>,
     index: HashMap<Constraint, Vec<usize>>,
-    cache: HashMap<Term, Relation>,
+    cache: HashMap<Term, Query>,
     cache_rows: usize,
+    projections: HashMap<(Term, Vec<usize>), Relation>,
+    projection_rows: usize,
     limits: Limits,
     deadline: Instant,
     pub stats: Stats,
@@ -301,6 +355,8 @@ impl Miner {
             index,
             cache: HashMap::new(),
             cache_rows: 0,
+            projections: HashMap::new(),
+            projection_rows: 0,
             limits,
             deadline,
             stats: Stats::default(),
@@ -325,7 +381,7 @@ impl Miner {
             Ok(())
         }
     }
-    fn relation(&mut self, clause: &Term) -> Result<Relation> {
+    fn relation(&mut self, clause: &Term) -> Result<Query> {
         self.check()?;
         if let Some(r) = self.cache.get(clause) {
             self.stats.query_cache_hits += 1;
@@ -385,18 +441,50 @@ impl Miner {
                 self.row_limit(rows.len())?;
             }
         }
-        let r = Relation { vars, rows };
-        if r.rows.len() <= self.limits.cache_rows {
-            if self.cache_rows + r.rows.len() > self.limits.cache_rows || self.cache.len() >= 4096 {
+        let mut histograms = Vec::new();
+        for i in 0..vars.len() {
+            let mut values = BTreeMap::<Term, Count>::new();
+            let mut shapes = BTreeSet::new();
+            for (row, count) in &rows {
+                self.stats.histogram_rows += 1;
+                let n = values.entry(row[i].clone()).or_default();
+                *n = add(*n, *count)?;
+                if let Term::Expr(xs) = &row[i] {
+                    shapes.insert(xs.len());
+                }
+            }
+            let max_count = values.values().copied().max().unwrap_or(0);
+            histograms.push(Rc::new(Histogram {
+                values,
+                shapes,
+                max_count,
+            }));
+        }
+        let total = rows.values().try_fold(0, |n, c| add(n, *c))?;
+        let r = Query {
+            relation: Relation {
+                vars,
+                rows: Rc::new(rows),
+            },
+            histograms,
+            total,
+        };
+        if r.relation.rows.len() <= self.limits.cache_rows {
+            if self.cache_rows + r.relation.rows.len() > self.limits.cache_rows
+                || self.cache.len() >= 4096
+            {
                 self.cache.clear();
                 self.cache_rows = 0;
             }
-            self.cache_rows += r.rows.len();
+            self.cache_rows += r.relation.rows.len();
             self.cache.insert(clause.clone(), r.clone());
         }
         Ok(r)
     }
     fn project(&mut self, r: Relation, keep: &BTreeSet<usize>) -> Result<Relation> {
+        if r.vars.iter().all(|v| keep.contains(v)) {
+            return Ok(r);
+        }
         let positions: Vec<_> = r
             .vars
             .iter()
@@ -406,13 +494,16 @@ impl Miner {
             .collect();
         let vars = positions.iter().map(|&i| r.vars[i]).collect();
         let mut rows = BTreeMap::new();
-        for (row, count) in r.rows {
+        for (row, count) in r.rows.iter() {
             let key: Vec<_> = positions.iter().map(|&i| row[i].clone()).collect();
             let c = rows.entry(key).or_insert(0);
-            *c = add(*c, count)?;
+            *c = add(*c, *count)?;
             self.row_limit(rows.len())?;
         }
-        Ok(Relation { vars, rows })
+        Ok(Relation {
+            vars,
+            rows: Rc::new(rows),
+        })
     }
     fn join(&mut self, a: Relation, b: Relation) -> Result<Relation> {
         let vars: Vec<_> = a
@@ -447,14 +538,14 @@ impl Miner {
             })
             .collect();
         let mut groups: HashMap<Vec<Term>, Vec<(&Vec<Term>, Count)>> = HashMap::new();
-        for (row, count) in &b.rows {
+        for (row, count) in b.rows.iter() {
             groups
                 .entry(bi.iter().map(|&i| row[i].clone()).collect())
                 .or_default()
                 .push((row, *count));
         }
         let mut rows = BTreeMap::new();
-        for (ar, ac) in &a.rows {
+        for (ar, ac) in a.rows.iter() {
             self.check()?;
             let key: Vec<_> = ai.iter().map(|&i| ar[i].clone()).collect();
             if let Some(matches) = groups.get(&key) {
@@ -473,9 +564,12 @@ impl Miner {
                 }
             }
         }
-        Ok(Relation { vars, rows })
+        Ok(Relation {
+            vars,
+            rows: Rc::new(rows),
+        })
     }
-    fn count_relations(&mut self, mut rs: Vec<Relation>) -> Result<Count> {
+    fn count_relations(&mut self, p: &[Term], mut rs: Vec<Relation>) -> Result<Count> {
         if rs.iter().any(|r| r.rows.is_empty()) {
             return Ok(0);
         }
@@ -487,15 +581,40 @@ impl Miner {
                 *occurrences.entry(*v).or_default() += 1;
             }
         }
-        let shared = occurrences
+        let shared: BTreeSet<_> = occurrences
             .iter()
             .filter(|(_, n)| **n > 1)
             .map(|(v, _)| *v)
             .collect();
-        rs = rs
-            .into_iter()
-            .map(|r| self.project(r, &shared))
-            .collect::<Result<_>>()?;
+        let mut projected = Vec::new();
+        for (clause, r) in p.iter().zip(rs) {
+            let key = (
+                clause.clone(),
+                r.vars
+                    .iter()
+                    .copied()
+                    .filter(|v| shared.contains(v))
+                    .collect(),
+            );
+            if let Some(cached) = self.projections.get(&key) {
+                self.stats.projection_cache_hits += 1;
+                projected.push(cached.clone());
+                continue;
+            }
+            let r = self.project(r, &shared)?;
+            if r.rows.len() <= self.limits.cache_rows {
+                if self.projection_rows + r.rows.len() > self.limits.cache_rows
+                    || self.projections.len() >= 8192
+                {
+                    self.projections.clear();
+                    self.projection_rows = 0;
+                }
+                self.projection_rows += r.rows.len();
+                self.projections.insert(key, r.clone());
+            }
+            projected.push(r);
+        }
+        rs = projected;
         while rs.iter().any(|r| !r.vars.is_empty()) {
             self.check()?;
             // Eliminate a cheap shared variable first; output order is unrelated.
@@ -525,52 +644,41 @@ impl Miner {
         })
     }
     fn evaluate(&mut self, p: &[Term]) -> Result<(Count, Domains)> {
-        let rs = p
+        let queries = p
             .iter()
             .map(|c| self.relation(c))
             .collect::<Result<Vec<_>>>()?;
-        // Local domains are an explicitly conservative superset of full-match
-        // valuations. Every child receives an exact whole-conjunction count.
-        // Each value carries a sound upper bound: the product of matching
-        // clause counts, deliberately ignoring remaining join restrictions.
-        // Bounds saturate upward; exact support arithmetic remains checked.
         let mut domains: Domains = BTreeMap::new();
-        for r in &rs {
-            for (i, v) in r.vars.iter().enumerate() {
-                let mut values = BTreeMap::<Term, Count>::new();
-                for (row, count) in &r.rows {
-                    let n = values.entry(row[i].clone()).or_default();
-                    *n = n.saturating_add(*count);
-                }
+        for q in &queries {
+            for (i, v) in q.relation.vars.iter().enumerate() {
                 domains
                     .entry(*v)
-                    .and_modify(|old| {
-                        old.retain(|x, n| {
-                            if let Some(m) = values.get(x) {
-                                *n = n.saturating_mul(*m);
-                                true
-                            } else {
-                                false
-                            }
-                        })
+                    .or_insert_with(|| Domain {
+                        sources: Vec::new(),
+                        multiplier: 1,
                     })
-                    .or_insert(values);
+                    .sources
+                    .push(Rc::clone(&q.histograms[i]));
             }
         }
-        for (v, values) in &mut domains {
-            let multiplier = rs
+        for (v, domain) in &mut domains {
+            domain.sources.sort_by_key(|h| h.values.len());
+            domain.multiplier = queries
                 .iter()
-                .filter(|r| !r.vars.contains(v))
-                .map(|r| r.rows.values().fold(0u128, |a, b| a.saturating_add(*b)))
-                .fold(1u128, Count::saturating_mul);
-            for n in values.values_mut() {
-                *n = n.saturating_mul(multiplier);
-            }
+                .filter(|q| !q.relation.vars.contains(v))
+                .fold(1u128, |n, q| n.saturating_mul(q.total));
         }
-        Ok((self.count_relations(rs)?, domains))
+        Ok((
+            self.count_relations(p, queries.into_iter().map(|q| q.relation).collect())?,
+            domains,
+        ))
     }
     pub fn support(&mut self, p: &[Term]) -> Result<Count> {
-        Ok(self.evaluate(p)?.0)
+        let rs = p
+            .iter()
+            .map(|c| self.relation(c).map(|q| q.relation))
+            .collect::<Result<Vec<_>>>()?;
+        self.count_relations(p, rs)
     }
     pub fn mine(&mut self, k: usize, threshold: Count) -> Result<BTreeMap<Pattern, Count>> {
         if !(1..=3).contains(&k) || threshold == 0 {
@@ -618,26 +726,24 @@ impl Miner {
             };
             let fresh = domains.keys().max().map_or(0, |v| v + 1);
             for (&v, values) in &domains {
-                let mut shapes = BTreeSet::new();
                 let would_ground_clause = p.iter().any(|c| c.variables() == BTreeSet::from([v]));
-                for (value, upper_bound) in values {
-                    if let Term::Expr(xs) = value {
-                        shapes.insert(xs.len());
+                if would_ground_clause {
+                    self.stats.pruned_ground += values.sources[0].values.len();
+                } else if values.max_bound() < threshold {
+                    self.stats.pruned_bound += values.sources[0].values.len();
+                } else {
+                    for (value, upper_bound) in values.values() {
+                        if upper_bound < threshold {
+                            self.stats.pruned_bound += 1;
+                            continue;
+                        }
+                        schedule(
+                            p.iter().map(|t| t.replace(v, value)).collect(),
+                            &mut self.stats,
+                        )?;
                     }
-                    if would_ground_clause {
-                        self.stats.pruned_ground += 1;
-                        continue;
-                    }
-                    if *upper_bound < threshold {
-                        self.stats.pruned_bound += 1;
-                        continue;
-                    }
-                    schedule(
-                        p.iter().map(|t| t.replace(v, value)).collect(),
-                        &mut self.stats,
-                    )?;
                 }
-                for arity in shapes {
+                for arity in values.shapes() {
                     let value = Term::Expr((fresh..fresh + arity).map(Term::Var).collect());
                     schedule(
                         p.iter().map(|t| t.replace(v, &value)).collect(),
@@ -648,10 +754,14 @@ impl Miner {
             let ids: Vec<_> = domains.keys().copied().collect();
             for (i, &v) in ids.iter().enumerate() {
                 for &w in &ids[i + 1..] {
-                    if !domains[&v]
-                        .keys()
-                        .any(|value| domains[&w].contains_key(value))
+                    let (small, large) = if domains[&v].sources[0].values.len()
+                        <= domains[&w].sources[0].values.len()
                     {
+                        (&domains[&v], &domains[&w])
+                    } else {
+                        (&domains[&w], &domains[&v])
+                    };
+                    if !small.values().any(|(value, _)| large.contains(value)) {
                         self.stats.domain_rejections += 1;
                         continue;
                     }

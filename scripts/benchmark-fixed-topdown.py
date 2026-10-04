@@ -29,10 +29,16 @@ def main():
     parser.add_argument('--max-states', type=int, default=200000)
     parser.add_argument('--max-rows', type=int, default=200000)
     parser.add_argument('--out', type=Path, required=True)
+    parser.add_argument('--binary', type=Path, help='optional frozen baseline executable for controlled A/B tests')
+    parser.add_argument('--source-revision', help='source commit for a frozen executable; records revision hashes instead of working-tree hashes')
     args = parser.parse_args()
     if min(args.support, args.timeout, args.memory_mib, args.max_states, args.max_rows) < 1:
         parser.error('support and resource limits must be positive')
-    binary = ROOT / 'native/target/release/newminer-fixed'
+    binary = (args.binary or ROOT / 'native/target/release/newminer-fixed').resolve()
+    if args.binary is not None and args.source_revision is None:
+        parser.error('--binary requires --source-revision to avoid mislabelling baseline provenance')
+    if args.source_revision is not None and args.binary is None:
+        parser.error('--source-revision requires --binary')
     if not binary.is_file():
         parser.error('build first: cargo build --release --offline --manifest-path native/Cargo.toml')
     dataset = args.dataset.resolve(strict=True)
@@ -43,13 +49,20 @@ def main():
     name = f'newminer-fixed-k-v1-{dataset.stem}-{relation}-support-{args.support}-size-{args.size}.metta'
     output = args.out / name
     start = time.monotonic()
+    sources = sorted((ROOT / 'native/src').glob('*.rs'))
+    if args.source_revision:
+        revision = subprocess.check_output(['git', '-C', str(ROOT), 'rev-parse', '--verify', args.source_revision + '^{commit}'], text=True).strip()
+        source_hashes = {str(p.relative_to(ROOT)): hashlib.sha256(subprocess.check_output(
+            ['git', '-C', str(ROOT), 'show', revision + ':' + str(p.relative_to(ROOT))])).hexdigest() for p in sources}
+    else:
+        revision = None
+        source_hashes = {str(p.relative_to(ROOT)): sha(p) for p in sources}
     metadata = dict(algorithm='fixed-k-v1', status='running', dataset=str(dataset),
                     predicate=args.predicate, size=args.size, support=args.support,
                     timeout_s=args.timeout, memory_limit_mib=args.memory_mib,
                     max_states=args.max_states, max_rows=args.max_rows,
                     dataset_sha256=sha(dataset), binary_sha256=sha(binary),
-                    source_sha256={str(p.relative_to(ROOT)): sha(p) for p in
-                                   sorted((ROOT / 'native/src').glob('*.rs'))})
+                    source_revision=revision, source_sha256=source_hashes)
     result_file.write_text(json.dumps(metadata, indent=2) + '\n')
     command = ['/usr/bin/time', '-f', '%e %U %S %M', '-o', str(args.out / 'time.txt'),
                'systemd-run', '--user', '--scope', '--quiet',

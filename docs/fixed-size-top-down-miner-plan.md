@@ -340,7 +340,25 @@ Update the benchmark Markdown only with completed, verified measurements;
 distinguish raw counts, distinct counts, missing/extra patterns and incomplete
 reference checks. Performance optimization follows semantic correctness.
 
-## Approval boundary
+## Optimization implementation — 2026-10-04
+
+Implemented exclusively inside NewMiner; MORK and MM2-Helper remain unchanged:
+
+- Share immutable cached relation rows instead of deep-copying on cache hits.
+- Cache per-variable valuation histograms, observed arities and maximum counts.
+- Intersect domains lazily, visiting the smallest histogram first.
+- Cache weighted projections keyed by clause and retained shared variables.
+- Reject entire constant domains using safe product upper bounds, and avoid
+  enumerating constants that would ground a clause. Expression expansion remains
+  available independently; neither heads nor nested constructors are fixed.
+- Bound both caches by row counts; retain hard process memory caps in benchmarks.
+
+Validation: 13 native tests and 33 independent exhaustive oracle configurations,
+including cache-disabled equivalence, repeated projections and nested domains.
+These changes preserve fixed-K whole-conjunction search and exact support.
+See [measurements and saved outputs](fixed-size-top-down-optimization-2026-10-04.md).
+
+## Approval boundary (unchanged)
 
 The user approved implementation on 2026-10-04. Default decisions are: unique ground facts, ordered fact-tuple
 support with repeated fact use allowed, K distinct clauses at output, a variable

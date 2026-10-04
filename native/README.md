@@ -48,6 +48,10 @@ Implemented optimizations:
 - Batched local-value frequency histograms giving sound product upper bounds
   before queuing constant specializations. These are bounds, not exact joint counts.
 - A row-bounded clause-query cache, state limit, intermediate-row limit and timeout.
+- Immutable shared query rows: cache hits do not deep-copy relations.
+- Cached valuation histograms and grouped projections; lazy domain intersections
+  start with the smallest histogram. Whole-domain upper bounds skip impossible
+  constant refinements without skipping expression expansion.
 
 Local valuation domains are conservative supersets of full joint valuations.
 Every retained state still receives an exact whole-query support count. No
@@ -61,7 +65,7 @@ planners. Exceeding a limit reports INCOMPLETE and does not publish search resul
 
 The Python oracle independently cuts ground fact tuples into constants and holes,
 enumerates compatible equality partitions, then brute-force counts the resulting
-patterns. It compares entire output sets and exact supports across 27 configurations,
+patterns. It compares entire output sets and exact supports across 33 configurations,
 not just a handful of expected examples. Native tests additionally exercise
 analytical-root behavior, grouped counts, indexes, parsing and resource limits.
 
@@ -69,6 +73,9 @@ These semantics intentionally allow variable heads and additional structural
 patterns excluded by the old pipeline. Do not compare raw result counts as if
 the two engines searched identical pattern languages. Keep old benchmark results
 labelled legacy; new results use `fixed-k-v1` and record source/binary hashes.
+
+See the [optimization measurements](../docs/fixed-size-top-down-optimization-2026-10-04.md)
+for a controlled before/after comparison and full Soda results.
 
 The public MeTTa format retains the existing `(var N)` convention for variables.
 Internally variables are typed separately from symbols/expressions. Existing
