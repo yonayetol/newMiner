@@ -1,0 +1,667 @@
+//! Fixed-K whole-conjunction specialization over an isolated ground database.
+//! No single-pattern mining stage and no dependencies on the legacy miner.
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::time::{Duration, Instant};
+
+#[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+pub enum Term {
+    Var(usize),
+    Symbol(String),
+    Expr(Vec<Term>),
+}
+pub type Pattern = Vec<Term>;
+pub type Count = u128;
+type Domains = BTreeMap<usize, BTreeMap<Term, Count>>;
+pub type Result<T> = std::result::Result<T, String>;
+
+impl Term {
+    pub fn vars(&self, out: &mut BTreeSet<usize>) {
+        match self {
+            Self::Var(v) => {
+                out.insert(*v);
+            }
+            Self::Expr(xs) => {
+                for x in xs {
+                    x.vars(out);
+                }
+            }
+            _ => (),
+        }
+    }
+    pub fn variables(&self) -> BTreeSet<usize> {
+        let mut out = BTreeSet::new();
+        self.vars(&mut out);
+        out
+    }
+    fn replace(&self, id: usize, value: &Term) -> Self {
+        match self {
+            Self::Var(v) if *v == id => value.clone(),
+            Self::Expr(xs) => Self::Expr(xs.iter().map(|x| x.replace(id, value)).collect()),
+            _ => self.clone(),
+        }
+    }
+    pub fn render(&self) -> String {
+        match self {
+            Self::Var(v) => format!("(var {v})"),
+            Self::Symbol(s) => s.clone(),
+            Self::Expr(xs) => format!(
+                "({})",
+                xs.iter().map(Self::render).collect::<Vec<_>>().join(" ")
+            ),
+        }
+    }
+}
+
+/// Ground S-expressions with line comments, quoted strings and multiline input.
+/// Dollar-prefixed unquoted atoms are rejected, not silently made constants.
+pub fn parse_facts(input: &str) -> Result<Vec<Term>> {
+    fn read(chars: &[char], at: &mut usize, depth: usize) -> Result<Term> {
+        if depth > 128 {
+            return Err("input nesting exceeds 128 levels".into());
+        }
+        skip(chars, at);
+        let c = *chars.get(*at).ok_or("unexpected end of input")?;
+        *at += 1;
+        if c == '(' {
+            let mut items = Vec::new();
+            loop {
+                skip(chars, at);
+                match chars.get(*at) {
+                    Some(')') => {
+                        *at += 1;
+                        return Ok(Term::Expr(items));
+                    }
+                    None => return Err("unterminated expression".into()),
+                    _ => items.push(read(chars, at, depth + 1)?),
+                }
+            }
+        }
+        if c == ')' {
+            return Err("unexpected closing parenthesis".into());
+        }
+        let mut token = String::from(c);
+        if c == '"' {
+            let mut escaped = false;
+            loop {
+                let c = *chars.get(*at).ok_or("unterminated quoted atom")?;
+                *at += 1;
+                token.push(c);
+                if c == '"' && !escaped {
+                    break;
+                }
+                escaped = c == '\\' && !escaped;
+            }
+        } else {
+            while let Some(&c) = chars.get(*at) {
+                if c.is_whitespace() || "();".contains(c) {
+                    break;
+                }
+                token.push(c);
+                *at += 1;
+            }
+            if token.starts_with('$') || token == "!" {
+                return Err(
+                    "expected raw ground facts, not variables or execution directives".into(),
+                );
+            }
+        }
+        Ok(Term::Symbol(token))
+    }
+    fn skip(chars: &[char], at: &mut usize) {
+        loop {
+            while chars.get(*at).is_some_and(|c| c.is_whitespace()) {
+                *at += 1;
+            }
+            if chars.get(*at) != Some(&';') {
+                break;
+            }
+            while chars.get(*at).is_some_and(|c| *c != '\n') {
+                *at += 1;
+            }
+        }
+    }
+    let chars: Vec<_> = input.chars().collect();
+    let mut at = 0;
+    let mut facts = Vec::new();
+    loop {
+        skip(&chars, &mut at);
+        if at == chars.len() {
+            return Ok(facts);
+        }
+        facts.push(read(&chars, &mut at, 0)?);
+    }
+}
+
+pub fn canonical(pattern: &[Term]) -> Pattern {
+    fn encode(t: &Term, labels: &mut BTreeMap<usize, usize>) -> Term {
+        match t {
+            Term::Var(v) => {
+                let next = labels.len();
+                Term::Var(*labels.entry(*v).or_insert(next))
+            }
+            Term::Expr(xs) => Term::Expr(xs.iter().map(|x| encode(x, labels)).collect()),
+            _ => t.clone(),
+        }
+    }
+    fn permute(xs: &mut Pattern, at: usize, best: &mut Option<Pattern>) {
+        if at == xs.len() {
+            let mut labels = BTreeMap::new();
+            let key: Pattern = xs.iter().map(|t| encode(t, &mut labels)).collect();
+            if best.as_ref().is_none_or(|b| &key < b) {
+                *best = Some(key);
+            }
+        } else {
+            for i in at..xs.len() {
+                xs.swap(at, i);
+                permute(xs, at + 1, best);
+                xs.swap(at, i);
+            }
+        }
+    }
+    let mut best = None;
+    permute(&mut pattern.to_vec(), 0, &mut best);
+    best.unwrap()
+}
+
+pub fn output_eligible(p: &[Term]) -> bool {
+    if p.is_empty()
+        || p.iter()
+            .any(|c| !matches!(c, Term::Expr(_)) || c.variables().is_empty())
+    {
+        return false;
+    }
+    if p.iter().collect::<HashSet<_>>().len() != p.len() {
+        return false;
+    }
+    let sets: Vec<_> = p.iter().map(Term::variables).collect();
+    let mut reached = BTreeSet::from([0]);
+    loop {
+        let old = reached.len();
+        for i in 0..p.len() {
+            if reached.iter().any(|&j| !sets[i].is_disjoint(&sets[j])) {
+                reached.insert(i);
+            }
+        }
+        if reached.len() == old {
+            return old == p.len();
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Hash)]
+enum Constraint {
+    Shape(Vec<usize>, usize),
+    Value(Vec<usize>, Term),
+}
+
+#[derive(Clone)]
+struct Relation {
+    vars: Vec<usize>,
+    rows: BTreeMap<Vec<Term>, Count>,
+}
+
+fn add(a: Count, b: Count) -> Result<Count> {
+    a.checked_add(b).ok_or("support overflow (u128)".into())
+}
+fn mul(a: Count, b: Count) -> Result<Count> {
+    a.checked_mul(b).ok_or("support overflow (u128)".into())
+}
+
+#[derive(Clone)]
+pub struct Limits {
+    pub states: usize,
+    pub rows: usize,
+    pub cache_rows: usize,
+    pub seconds: u64,
+}
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            states: 200_000,
+            rows: 200_000,
+            cache_rows: 100_000,
+            seconds: 300,
+        }
+    }
+}
+
+#[derive(Default, Debug)]
+pub struct Stats {
+    pub states: usize,
+    pub frequent: usize,
+    pub pruned_support: usize,
+    pub pruned_ground: usize,
+    pub pruned_bound: usize,
+    pub domain_rejections: usize,
+    pub duplicates: usize,
+    pub query_cache_hits: usize,
+    pub fact_checks: usize,
+    pub join_pairs: usize,
+    pub max_frontier: usize,
+    pub max_relation_rows: usize,
+}
+
+pub struct Miner {
+    facts: Vec<Term>,
+    index: HashMap<Constraint, Vec<usize>>,
+    cache: HashMap<Term, Relation>,
+    cache_rows: usize,
+    limits: Limits,
+    deadline: Instant,
+    pub stats: Stats,
+}
+
+impl Miner {
+    pub fn new(facts: Vec<Term>, limits: Limits) -> Result<Self> {
+        if limits.states == 0 || limits.rows == 0 || limits.seconds == 0 {
+            return Err("state, row and time limits must be positive".into());
+        }
+        if facts.iter().any(|f| !f.variables().is_empty()) {
+            return Err("non-ground database".into());
+        }
+        let deadline = Instant::now()
+            .checked_add(Duration::from_secs(limits.seconds))
+            .ok_or("invalid timeout")?;
+        let facts: Vec<_> = facts
+            .into_iter()
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        let mut index: HashMap<Constraint, Vec<usize>> = HashMap::new();
+        fn visit(
+            t: &Term,
+            path: &mut Vec<usize>,
+            id: usize,
+            index: &mut HashMap<Constraint, Vec<usize>>,
+        ) {
+            index
+                .entry(Constraint::Value(path.clone(), t.clone()))
+                .or_default()
+                .push(id);
+            if let Term::Expr(xs) = t {
+                index
+                    .entry(Constraint::Shape(path.clone(), xs.len()))
+                    .or_default()
+                    .push(id);
+                for (i, x) in xs.iter().enumerate() {
+                    path.push(i);
+                    visit(x, path, id, index);
+                    path.pop();
+                }
+            }
+        }
+        for (id, fact) in facts.iter().enumerate() {
+            if Instant::now() >= deadline {
+                return Err("time limit during index construction".into());
+            }
+            visit(fact, &mut Vec::new(), id, &mut index);
+        }
+        Ok(Self {
+            facts,
+            index,
+            cache: HashMap::new(),
+            cache_rows: 0,
+            limits,
+            deadline,
+            stats: Stats::default(),
+        })
+    }
+    pub fn fact_count(&self) -> usize {
+        self.facts.len()
+    }
+    fn check(&self) -> Result<()> {
+        if Instant::now() >= self.deadline {
+            Err("time limit reached; search incomplete".into())
+        } else {
+            Ok(())
+        }
+    }
+    fn row_limit(&mut self, len: usize) -> Result<()> {
+        self.stats.max_relation_rows = self.stats.max_relation_rows.max(len);
+        self.check()?;
+        if len > self.limits.rows {
+            Err("intermediate row limit reached; search incomplete".into())
+        } else {
+            Ok(())
+        }
+    }
+    fn relation(&mut self, clause: &Term) -> Result<Relation> {
+        self.check()?;
+        if let Some(r) = self.cache.get(clause) {
+            self.stats.query_cache_hits += 1;
+            return Ok(r.clone());
+        }
+        fn constraints(t: &Term, path: &mut Vec<usize>, out: &mut Vec<Constraint>) {
+            if t.variables().is_empty() {
+                out.push(Constraint::Value(path.clone(), t.clone()));
+            } else if let Term::Expr(xs) = t {
+                out.push(Constraint::Shape(path.clone(), xs.len()));
+                for (i, x) in xs.iter().enumerate() {
+                    path.push(i);
+                    constraints(x, path, out);
+                    path.pop();
+                }
+            }
+        }
+        fn matching(p: &Term, f: &Term, bindings: &mut BTreeMap<usize, Term>) -> bool {
+            match (p, f) {
+                (Term::Var(v), f) => match bindings.get(v) {
+                    Some(previous) => previous == f,
+                    None => {
+                        bindings.insert(*v, f.clone());
+                        true
+                    }
+                },
+                (Term::Expr(ps), Term::Expr(fs)) if ps.len() == fs.len() => {
+                    ps.iter().zip(fs).all(|(p, f)| matching(p, f, bindings))
+                }
+                _ => p == f,
+            }
+        }
+        let mut cs = Vec::new();
+        constraints(clause, &mut Vec::new(), &mut cs);
+        let mut ids = if cs.iter().any(|c| !self.index.contains_key(c)) {
+            Vec::new()
+        } else {
+            cs.iter()
+                .filter_map(|c| self.index.get(c))
+                .min_by_key(|ids| ids.len())
+                .cloned()
+                .unwrap_or_else(|| (0..self.facts.len()).collect())
+        };
+        // Intersect postings starting from the smallest list, before structural
+        // matching. Posting lists are sorted by construction (fact ID order).
+        ids.retain(|id| cs.iter().all(|c| self.index[c].binary_search(id).is_ok()));
+        let vars: Vec<_> = clause.variables().into_iter().collect();
+        let mut rows = BTreeMap::new();
+        for id in ids {
+            self.check()?;
+            self.stats.fact_checks += 1;
+            let mut bindings = BTreeMap::new();
+            if matching(clause, &self.facts[id], &mut bindings) {
+                let key: Vec<_> = vars.iter().map(|v| bindings[v].clone()).collect();
+                let count = rows.entry(key).or_insert(0);
+                *count = add(*count, 1)?;
+                self.row_limit(rows.len())?;
+            }
+        }
+        let r = Relation { vars, rows };
+        if r.rows.len() <= self.limits.cache_rows {
+            if self.cache_rows + r.rows.len() > self.limits.cache_rows || self.cache.len() >= 4096 {
+                self.cache.clear();
+                self.cache_rows = 0;
+            }
+            self.cache_rows += r.rows.len();
+            self.cache.insert(clause.clone(), r.clone());
+        }
+        Ok(r)
+    }
+    fn project(&mut self, r: Relation, keep: &BTreeSet<usize>) -> Result<Relation> {
+        let positions: Vec<_> = r
+            .vars
+            .iter()
+            .enumerate()
+            .filter(|(_, v)| keep.contains(v))
+            .map(|(i, _)| i)
+            .collect();
+        let vars = positions.iter().map(|&i| r.vars[i]).collect();
+        let mut rows = BTreeMap::new();
+        for (row, count) in r.rows {
+            let key: Vec<_> = positions.iter().map(|&i| row[i].clone()).collect();
+            let c = rows.entry(key).or_insert(0);
+            *c = add(*c, count)?;
+            self.row_limit(rows.len())?;
+        }
+        Ok(Relation { vars, rows })
+    }
+    fn join(&mut self, a: Relation, b: Relation) -> Result<Relation> {
+        let vars: Vec<_> = a
+            .vars
+            .iter()
+            .chain(&b.vars)
+            .copied()
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        let common: Vec<_> = a
+            .vars
+            .iter()
+            .filter(|v| b.vars.contains(v))
+            .copied()
+            .collect();
+        let ai: Vec<_> = common
+            .iter()
+            .map(|v| a.vars.iter().position(|x| x == v).unwrap())
+            .collect();
+        let bi: Vec<_> = common
+            .iter()
+            .map(|v| b.vars.iter().position(|x| x == v).unwrap())
+            .collect();
+        let positions: Vec<_> = vars
+            .iter()
+            .map(|v| {
+                (
+                    a.vars.iter().position(|x| x == v),
+                    b.vars.iter().position(|x| x == v),
+                )
+            })
+            .collect();
+        let mut groups: HashMap<Vec<Term>, Vec<(&Vec<Term>, Count)>> = HashMap::new();
+        for (row, count) in &b.rows {
+            groups
+                .entry(bi.iter().map(|&i| row[i].clone()).collect())
+                .or_default()
+                .push((row, *count));
+        }
+        let mut rows = BTreeMap::new();
+        for (ar, ac) in &a.rows {
+            self.check()?;
+            let key: Vec<_> = ai.iter().map(|&i| ar[i].clone()).collect();
+            if let Some(matches) = groups.get(&key) {
+                for (br, bc) in matches {
+                    self.stats.join_pairs += 1;
+                    let row: Vec<_> = positions
+                        .iter()
+                        .map(|&(ap, bp)| match ap {
+                            Some(i) => ar[i].clone(),
+                            None => br[bp.unwrap()].clone(),
+                        })
+                        .collect();
+                    let c = rows.entry(row).or_insert(0);
+                    *c = add(*c, mul(*ac, *bc)?)?;
+                    self.row_limit(rows.len())?;
+                }
+            }
+        }
+        Ok(Relation { vars, rows })
+    }
+    fn count_relations(&mut self, mut rs: Vec<Relation>) -> Result<Count> {
+        if rs.iter().any(|r| r.rows.is_empty()) {
+            return Ok(0);
+        }
+        // Sum out local variables before joining; disconnected factors become
+        // scalars. This counts N^K without materializing the Cartesian product.
+        let mut occurrences = BTreeMap::<usize, usize>::new();
+        for r in &rs {
+            for v in &r.vars {
+                *occurrences.entry(*v).or_default() += 1;
+            }
+        }
+        let shared = occurrences
+            .iter()
+            .filter(|(_, n)| **n > 1)
+            .map(|(v, _)| *v)
+            .collect();
+        rs = rs
+            .into_iter()
+            .map(|r| self.project(r, &shared))
+            .collect::<Result<_>>()?;
+        while rs.iter().any(|r| !r.vars.is_empty()) {
+            self.check()?;
+            // Eliminate a cheap shared variable first; output order is unrelated.
+            let all: BTreeSet<_> = rs.iter().flat_map(|r| r.vars.iter().copied()).collect();
+            let v = *all
+                .iter()
+                .min_by_key(|v| {
+                    rs.iter()
+                        .filter(|r| r.vars.contains(v))
+                        .map(|r| r.rows.len())
+                        .fold(1usize, usize::saturating_mul)
+                })
+                .unwrap();
+            let (mut bucket, mut rest): (Vec<_>, Vec<_>) =
+                rs.into_iter().partition(|r| r.vars.contains(&v));
+            bucket.sort_by_key(|r| r.rows.len());
+            let mut combined = bucket.remove(0);
+            for next in bucket {
+                combined = self.join(combined, next)?;
+            }
+            let keep = combined.vars.iter().copied().filter(|x| *x != v).collect();
+            rest.push(self.project(combined, &keep)?);
+            rs = rest;
+        }
+        rs.iter().try_fold(1, |n, r| {
+            mul(n, r.rows.values().next().copied().unwrap_or(0))
+        })
+    }
+    fn evaluate(&mut self, p: &[Term]) -> Result<(Count, Domains)> {
+        let rs = p
+            .iter()
+            .map(|c| self.relation(c))
+            .collect::<Result<Vec<_>>>()?;
+        // Local domains are an explicitly conservative superset of full-match
+        // valuations. Every child receives an exact whole-conjunction count.
+        // Each value carries a sound upper bound: the product of matching
+        // clause counts, deliberately ignoring remaining join restrictions.
+        // Bounds saturate upward; exact support arithmetic remains checked.
+        let mut domains: Domains = BTreeMap::new();
+        for r in &rs {
+            for (i, v) in r.vars.iter().enumerate() {
+                let mut values = BTreeMap::<Term, Count>::new();
+                for (row, count) in &r.rows {
+                    let n = values.entry(row[i].clone()).or_default();
+                    *n = n.saturating_add(*count);
+                }
+                domains
+                    .entry(*v)
+                    .and_modify(|old| {
+                        old.retain(|x, n| {
+                            if let Some(m) = values.get(x) {
+                                *n = n.saturating_mul(*m);
+                                true
+                            } else {
+                                false
+                            }
+                        })
+                    })
+                    .or_insert(values);
+            }
+        }
+        for (v, values) in &mut domains {
+            let multiplier = rs
+                .iter()
+                .filter(|r| !r.vars.contains(v))
+                .map(|r| r.rows.values().fold(0u128, |a, b| a.saturating_add(*b)))
+                .fold(1u128, Count::saturating_mul);
+            for n in values.values_mut() {
+                *n = n.saturating_mul(multiplier);
+            }
+        }
+        Ok((self.count_relations(rs)?, domains))
+    }
+    pub fn support(&mut self, p: &[Term]) -> Result<Count> {
+        Ok(self.evaluate(p)?.0)
+    }
+    pub fn mine(&mut self, k: usize, threshold: Count) -> Result<BTreeMap<Pattern, Count>> {
+        if !(1..=3).contains(&k) || threshold == 0 {
+            return Err("require size 1..3 and positive support".into());
+        }
+        let root: Pattern = (0..k).map(Term::Var).collect();
+        let mut seen = HashSet::from([root.clone()]);
+        let mut frontier = vec![(root, None)];
+        let mut outputs = BTreeMap::new();
+        while let Some((p, parent_support)) = frontier.pop() {
+            self.check()?;
+            self.stats.states += 1;
+            let (support, domains) = self.evaluate(&p)?;
+            if parent_support.is_some_and(|n| support > n) {
+                return Err("specialization increased support".into());
+            }
+            if support < threshold {
+                self.stats.pruned_support += 1;
+                continue;
+            }
+            self.stats.frequent += 1;
+            if output_eligible(&p) {
+                outputs.insert(p.clone(), support);
+            }
+            let mut schedule = |child: Pattern, stats: &mut Stats| -> Result<()> {
+                if Instant::now() >= self.deadline {
+                    return Err("time limit reached; search incomplete".into());
+                }
+                if child.iter().any(|c| c.variables().is_empty()) {
+                    stats.pruned_ground += 1;
+                    return Ok(());
+                }
+                let child = canonical(&child);
+                if seen.contains(&child) {
+                    stats.duplicates += 1;
+                    return Ok(());
+                }
+                if seen.len() >= self.limits.states {
+                    return Err("state limit reached; search incomplete".into());
+                }
+                seen.insert(child.clone());
+                frontier.push((child, Some(support)));
+                stats.max_frontier = stats.max_frontier.max(frontier.len());
+                Ok(())
+            };
+            let fresh = domains.keys().max().map_or(0, |v| v + 1);
+            for (&v, values) in &domains {
+                let mut shapes = BTreeSet::new();
+                let would_ground_clause = p.iter().any(|c| c.variables() == BTreeSet::from([v]));
+                for (value, upper_bound) in values {
+                    if let Term::Expr(xs) = value {
+                        shapes.insert(xs.len());
+                    }
+                    if would_ground_clause {
+                        self.stats.pruned_ground += 1;
+                        continue;
+                    }
+                    if *upper_bound < threshold {
+                        self.stats.pruned_bound += 1;
+                        continue;
+                    }
+                    schedule(
+                        p.iter().map(|t| t.replace(v, value)).collect(),
+                        &mut self.stats,
+                    )?;
+                }
+                for arity in shapes {
+                    let value = Term::Expr((fresh..fresh + arity).map(Term::Var).collect());
+                    schedule(
+                        p.iter().map(|t| t.replace(v, &value)).collect(),
+                        &mut self.stats,
+                    )?;
+                }
+            }
+            let ids: Vec<_> = domains.keys().copied().collect();
+            for (i, &v) in ids.iter().enumerate() {
+                for &w in &ids[i + 1..] {
+                    if !domains[&v]
+                        .keys()
+                        .any(|value| domains[&w].contains_key(value))
+                    {
+                        self.stats.domain_rejections += 1;
+                        continue;
+                    }
+                    schedule(
+                        p.iter().map(|t| t.replace(w, &Term::Var(v))).collect(),
+                        &mut self.stats,
+                    )?;
+                }
+            }
+        }
+        Ok(outputs)
+    }
+}

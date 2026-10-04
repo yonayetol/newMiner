@@ -1,0 +1,120 @@
+use newminer_fixed::{canonical, output_eligible, parse_facts, Limits, Miner, Term};
+
+fn v(n: usize) -> Term {
+    Term::Var(n)
+}
+fn s(x: &str) -> Term {
+    Term::Symbol(x.into())
+}
+fn e(xs: Vec<Term>) -> Term {
+    Term::Expr(xs)
+}
+fn miner(data: &str) -> Miner {
+    Miner::new(parse_facts(data).unwrap(), Limits::default()).unwrap()
+}
+
+#[test]
+fn parser_is_ground_and_preserves_nested_data() {
+    let facts = parse_facts("; ignored\n(R \"a b;()\"\n (DNA (gene 20)))").unwrap();
+    assert_eq!(facts[0].render(), "(R \"a b;()\" (DNA (gene 20)))");
+    for data in ["(R $x)", "(R a", ")", "\"bad", "!(run)"] {
+        assert!(parse_facts(data).is_err(), "{data}");
+    }
+    assert!(parse_facts("(R \"$literal\")").is_ok());
+}
+
+#[test]
+fn root_is_counted_without_a_cartesian_product() {
+    let data = (0..1000).map(|i| format!("(R a{i})")).collect::<String>();
+    let mut m = miner(&data);
+    assert_eq!(m.support(&[v(0), v(1), v(2)]).unwrap(), 1_000_000_000);
+    assert_eq!(m.stats.join_pairs, 0);
+    assert!(m.stats.max_relation_rows <= 1000);
+}
+
+#[test]
+fn counts_repeated_facts_and_grouped_joins() {
+    let mut m = miner("(I a x) (I a y) (I a z) (I b x) (I a x)");
+    assert_eq!(m.fact_count(), 4);
+    let outgoing = vec![e(vec![s("I"), v(0), v(1)]), e(vec![s("I"), v(0), v(2)])];
+    let incoming = vec![e(vec![s("I"), v(0), v(1)]), e(vec![s("I"), v(2), v(1)])];
+    assert_eq!(m.support(&outgoing).unwrap(), 10); // 3² + 1²
+    assert_eq!(m.support(&incoming).unwrap(), 6); // 2² + 1² + 1²
+}
+
+#[test]
+fn rare_clause_must_not_be_pruned_before_whole_query() {
+    let mut m = miner("(R a b) (S a c) (S a d) (S a e)");
+    let p = vec![e(vec![s("R"), v(0), v(1)]), e(vec![s("S"), v(0), v(2)])];
+    assert_eq!(m.support(&p[..1]).unwrap(), 1);
+    assert_eq!(m.support(&p).unwrap(), 3);
+    let outputs = m.mine(2, 3).unwrap();
+    assert_eq!(outputs.get(&canonical(&p)), Some(&3));
+}
+
+#[test]
+fn output_connectivity_is_transitive_and_includes_nested_variables() {
+    let p = vec![
+        e(vec![s("R"), v(0)]),
+        e(vec![s("S"), v(0), v(1)]),
+        e(vec![s("T"), e(vec![s("DNA"), v(1)])]),
+    ];
+    assert!(output_eligible(&p));
+    assert!(!output_eligible(&[v(0), v(1)]));
+    assert!(!output_eligible(&[
+        e(vec![s("R"), v(0)]),
+        e(vec![s("S"), v(1)])
+    ]));
+    assert!(!output_eligible(&[e(vec![s("R"), s("a")])]));
+    assert!(!output_eligible(&[p[0].clone(), p[0].clone()]));
+}
+
+#[test]
+fn nested_expansion_and_sharing_are_global() {
+    let mut m = miner("(R (DNA (gene 20))) (S (DNA (gene 20))) (S (DNA (gene 21)))");
+    let parent = vec![e(vec![s("R"), v(0)]), e(vec![s("S"), v(0)])];
+    let nested = e(vec![v(1), v(2)]);
+    let child = vec![e(vec![s("R"), nested.clone()]), e(vec![s("S"), nested])];
+    assert_eq!(m.support(&parent).unwrap(), 1);
+    assert_eq!(m.support(&child).unwrap(), 1);
+    assert!(m.mine(2, 1).unwrap().contains_key(&canonical(&child)));
+}
+
+#[test]
+fn indexes_restrict_candidate_facts() {
+    let mut m = miner("(R a x) (R b y) (S a z) (T (DNA a))");
+    assert_eq!(m.support(&[e(vec![s("R"), s("a"), v(0)])]).unwrap(), 1);
+    assert_eq!(m.stats.fact_checks, 1);
+}
+
+#[test]
+fn canonicalization_keeps_slot_multiplicity() {
+    let a = vec![e(vec![s("R"), v(7)]), e(vec![s("S"), v(7)])];
+    let b = vec![e(vec![s("S"), v(2)]), e(vec![s("R"), v(2)])];
+    assert_eq!(canonical(&a), canonical(&b));
+    assert_eq!(canonical(&[v(0), v(0)]).len(), 2);
+    assert_ne!(canonical(&[v(0), v(0)]), canonical(&[v(0), v(1)]));
+}
+
+#[test]
+fn limits_fail_instead_of_returning_partial_results() {
+    let limits = Limits {
+        states: 1,
+        ..Limits::default()
+    };
+    let mut m = Miner::new(parse_facts("(R a)").unwrap(), limits).unwrap();
+    assert!(m.mine(2, 1).unwrap_err().contains("state limit"));
+    let limits = Limits {
+        rows: 1,
+        ..Limits::default()
+    };
+    let mut m = Miner::new(parse_facts("(R a) (R b)").unwrap(), limits).unwrap();
+    assert!(m.support(&[v(0)]).unwrap_err().contains("row limit"));
+}
+
+#[test]
+fn variable_heads_are_outputs_not_hardcoded_predicates() {
+    let mut m = miner("(R a) (S a)");
+    let p = vec![e(vec![v(0), s("a")])];
+    assert_eq!(m.mine(1, 2).unwrap().get(&canonical(&p)), Some(&2));
+}

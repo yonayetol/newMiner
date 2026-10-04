@@ -1,0 +1,1 @@
+{"status":"complete","algorithm":"fixed-k-v1","facts":4,"size":2,"support":2,"conjunctions":83,"elapsed_s":0.007427058,"states":204,"frequent_states":204,"pruned_support":0,"pruned_ground":304,"pruned_bound":88,"domain_rejections":519,"duplicates":518,"query_cache_hits":325,"fact_checks":188,"join_pairs":163,"max_frontier":17,"max_relation_rows":4}

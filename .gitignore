@@ -2,3 +2,4 @@
 /data/*.metta
 /conjuncts-output/*.metta
 __pycache__/
+native/target/

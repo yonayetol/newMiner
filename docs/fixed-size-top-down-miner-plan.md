@@ -2,6 +2,21 @@
 
 Status: approved for implementation on a new branch (2026-10-04).
 
+Implementation branch: `feature/fixed-size-top-down`.
+The first executable version is `native/` (standalone Rust, no dependencies).
+Its isolated Rust-owned data index replaces MM2's shared execution/data space;
+it does not call the old specializer. This deliberately changes the backend,
+not the approved search semantics or the public conjunction format.
+
+Implemented: fixed-K roots, all three specialization operators, whole-query
+counting, canonicalization, connected-output filtering, structural indexes,
+grouped variable elimination, valuation-domain checks, product upper bounds,
+bounded query cache and explicit resource-limit failures. Native tests and an
+independent exhaustive oracle cover all 27 initial small-data configurations.
+Parent-delta reuse, exact joint batched child counts, external-memory search and
+parallelism remain future optimizations. Full-dataset performance gates are not
+yet claimed passed; see the [implementation-session record](fixed-size-top-down-implementation-session-2026-10-04.md) for measurements.
+
 ## 1. Replace the current architecture
 
 The current generic miner discovers frequent single clauses using the existing

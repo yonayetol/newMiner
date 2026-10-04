@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""Independent exhaustive oracle: abstract fact tuples, not miner search edges."""
+from dataclasses import dataclass
+from functools import lru_cache
+from itertools import permutations, product
+from pathlib import Path
+import argparse
+import importlib.util
+import json
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location('comparison', ROOT / 'scripts/compare-conjunctions.py')
+comparison = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(comparison)
+
+@dataclass(frozen=True)
+class Hole:
+    value: object
+
+@dataclass(frozen=True)
+class Var:
+    id: int
+
+@lru_cache(None)
+def abstractions(fact):
+    """All structural cuts: retain a constant/subtree or put a hole there."""
+    result = [Hole(fact)]
+    if isinstance(fact, tuple):
+        result.extend(tuple(xs) for xs in product(*(abstractions(x) for x in fact)))
+    else:
+        result.append(fact)
+    return tuple(result)
+
+def vars_in(t):
+    if isinstance(t, Var):
+        return {t.id}
+    return set().union(*(vars_in(x) for x in t)) if isinstance(t, tuple) else set()
+
+def eligible(p):
+    if any(not isinstance(c, tuple) or not vars_in(c) for c in p) or len(set(p)) != len(p):
+        return False
+    reached = {0}
+    while True:
+        following = reached | {i for i, c in enumerate(p)
+                               if any(vars_in(c) & vars_in(p[j]) for j in reached)}
+        if following == reached:
+            return len(reached) == len(p)
+        reached = following
+
+def key(p):
+    def encode(order):
+        labels = {}
+        def walk(t):
+            if isinstance(t, Var):
+                return ('V', labels.setdefault(t.id, len(labels)))
+            if isinstance(t, tuple):
+                return ('E', tuple(walk(x) for x in t))
+            return ('S', t)
+        return tuple(walk(c) for c in order)
+    return min(encode(order) for order in permutations(p))
+
+def identify_holes(pattern):
+    """Enumerate all equality partitions compatible with the observed values."""
+    holes = []
+    def collect(t):
+        if isinstance(t, Hole):
+            holes.append(t.value)
+        elif isinstance(t, tuple):
+            for x in t:
+                collect(x)
+    collect(pattern)
+    assigned = []
+    representatives = []
+    def build(t, ids):
+        if isinstance(t, Hole):
+            return Var(next(ids))
+        return tuple(build(x, ids) for x in t) if isinstance(t, tuple) else t
+    def recurse(i):
+        if i == len(holes):
+            yield build(pattern, iter(assigned))
+            return
+        for label, value in enumerate(representatives):
+            if value == holes[i]:
+                assigned.append(label)
+                yield from recurse(i + 1)
+                assigned.pop()
+        assigned.append(len(representatives))
+        representatives.append(holes[i])
+        yield from recurse(i + 1)
+        representatives.pop()
+        assigned.pop()
+    yield from recurse(0)
+
+def expected(facts, size, threshold):
+    facts = sorted(set(facts), key=repr)
+    # First discover all output patterns by direct abstraction of ground tuples.
+    # Count separately: clause-order canonicalization must NOT count a tuple
+    # against a different clause order and accidentally multiply support.
+    patterns = {}
+    for facts_tuple in product(facts, repeat=size):
+        choices = [tuple(x for x in abstractions(f) if isinstance(x, tuple)) for f in facts_tuple]
+        for abstract in product(*choices):
+            for p in identify_holes(abstract):
+                if eligible(p):
+                    patterns.setdefault(key(p), p)
+    def match(p, f, bindings):
+        if isinstance(p, Var):
+            if p.id in bindings:
+                return bindings[p.id] == f
+            bindings[p.id] = f
+            return True
+        if isinstance(p, tuple):
+            return isinstance(f, tuple) and len(p) == len(f) and all(match(a, b, bindings) for a, b in zip(p, f))
+        return p == f
+    result = {}
+    for k, p in patterns.items():
+        support = sum(all(match(c, f, bindings) for c, f in zip(p, fs))
+                      for fs in product(facts, repeat=size) for bindings in [{}])
+        if support >= threshold:
+            result[k] = support
+    return result
+
+def render(t):
+    return '(' + ' '.join(map(render, t)) + ')' if isinstance(t, tuple) else t
+
+def read_output(path):
+    def decode(t):
+        if isinstance(t, tuple):
+            if len(t) == 2 and t[0] == 'var':
+                return Var(int(t[1]))
+            return tuple(decode(x) for x in t)
+        return t
+    result = {}
+    for line in path.read_text().splitlines():
+        tag, size, p, support = comparison.parse(line)
+        assert tag == 'expanded-conjunct' and len(p) == int(size)
+        p = decode(p)
+        assert eligible(p), line
+        k = key(p)
+        assert k not in result, ('duplicate output', line)
+        result[k] = int(support)
+    return result
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--binary', type=Path, default=ROOT / 'native/target/release/newminer-fixed')
+    args = parser.parse_args()
+    fixtures = [
+        ('mixed', [('R', 'a'), ('S', 'a')], (1, 2, 3), (1, 2, 3)),
+        ('soda', [('I', 'abe', 'ugly'), ('I', 'abe', 'soda'), ('I', 'sara', 'ugly'), ('I', 'sara', 'soda')], (1, 2, 3), (1, 2, 5)),
+        ('nested', [('R', ('DNA', ('gene', '20'))), ('S', ('DNA', ('gene', '20'))), ('S', ('DNA', ('gene', '21')))], (1, 2), (1, 2)),
+        ('rare-clause', [('R', 'a', 'b'), ('S', 'a', 'c'), ('S', 'a', 'd'), ('S', 'a', 'e')], (2,), (3,)),
+        ('mixed-arity', [('R', 'a'), ('T', 'a', 'b'), ('R', 'a')], (1, 2), (1, 2)),
+    ]
+    with tempfile.TemporaryDirectory(prefix='fixed-k-oracle-') as temp:
+        temp = Path(temp)
+        for name, facts, sizes, thresholds in fixtures:
+            data = temp / f'{name}.metta'
+            data.write_text('\n'.join(map(render, facts)) + '\n')
+            for size in sizes:
+                all_expected = expected(facts, size, 1)
+                for threshold in thresholds:
+                    reference = {k: v for k, v in all_expected.items() if v >= threshold}
+                    output = temp / f'{name}-{size}-{threshold}.metta'
+                    run = subprocess.run([str(args.binary), str(data), str(size), str(threshold), str(output),
+                                          '200000', '200000', '90'], text=True, capture_output=True, timeout=100)
+                    assert run.returncode == 0, (name, size, threshold, run.stderr)
+                    actual = read_output(output)
+                    missing = reference.keys() - actual.keys()
+                    extra = actual.keys() - reference.keys()
+                    mismatches = {k for k in reference.keys() & actual.keys() if reference[k] != actual[k]}
+                    assert not (missing or extra or mismatches), (name, size, threshold, list(missing)[:2], list(extra)[:2], list(mismatches)[:2])
+                    meta = json.loads(run.stdout)
+                    assert meta['status'] == 'complete' and meta['conjunctions'] == len(actual)
+                    print(f'PASS {name} size={size} support={threshold}: {len(actual)} complete patterns and exact supports', flush=True)
+        # A resource-limited run must not publish a seemingly complete output.
+        output = temp / 'incomplete.metta'
+        run = subprocess.run([str(args.binary), str(data), '2', '1', str(output), '1'], capture_output=True, text=True)
+        assert run.returncode != 0 and not output.exists() and 'INCOMPLETE' in run.stderr
+        print('PASS incomplete search does not publish output', flush=True)
+
+if __name__ == '__main__':
+    main()

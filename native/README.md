@@ -1,0 +1,76 @@
+# Fixed-K native miner
+
+This is the approved whole-conjunction algorithm, not the legacy MM2
+single-pattern/grow-by-joining implementation. No external Rust dependencies.
+
+```sh
+cargo build --release --offline --manifest-path native/Cargo.toml
+cargo test --release --offline --manifest-path native/Cargo.toml
+python3 scripts/test-fixed-topdown.py
+python3 scripts/benchmark-fixed-topdown.py tests/fixed-soda.metta \
+  --size 2 --support 2 --out out/fixed-soda-check
+```
+
+Run from `newminer`. Benchmarking requires a systemd user session and enforces
+a 2 GiB cap with no swap. The standalone binary takes:
+
+```text
+newminer-fixed DATA SIZE SUPPORT OUTPUT [MAX_STATES MAX_ROWS TIMEOUT_SECONDS [PREDICATE]]
+```
+
+Use the Python benchmark wrapper for hard memory/process-time limits. The binary
+itself enforces state, intermediate-row and cooperative time limits, not a hard
+RSS limit. It supports K=1..3 explicitly, because canonicalization currently
+enumerates clause permutations. Counts use checked u128 arithmetic.
+
+## Search and matching
+
+Every state has K clause slots from the start. Operators bind a variable to an
+observed ground value, expose an observed arity with fresh variables, or identify
+two variables globally. Disconnected states remain searchable. Output requires
+K distinct expression clauses, a variable in each clause, and connectedness via
+variables (including head and nested positions). Frequent general patterns are
+emitted as well as their frequent specializations.
+
+Raw ground facts live in a separate immutable Rust-owned index. There are no
+FACT wrappers, embedded executable rules, old specializer imports, or catalogs
+of frequent single patterns. Clause query relations are cached only to evaluate
+the current whole-conjunction query; they are never individually support-pruned.
+
+Implemented optimizations:
+
+- Whole-pattern canonicalization and visited-state deduplication.
+- Arity and nested-path value posting lists, intersected before matching.
+- Grouped weighted joins and variable elimination; private variables are summed
+  out before joining, and disconnected components multiply as scalar counts.
+  The root therefore never materializes N^K tuples.
+- Local valuation-domain intersection and impossible-sharing rejection.
+- Batched local-value frequency histograms giving sound product upper bounds
+  before queuing constant specializations. These are bounds, not exact joint counts.
+- A row-bounded clause-query cache, state limit, intermediate-row limit and timeout.
+
+Local valuation domains are conservative supersets of full joint valuations.
+Every retained state still receives an exact whole-query support count. No
+individual clause frequency is used as a conjunction frequency.
+
+Not implemented yet: parent-delta matching, batched *exact joint* child counts,
+spill-to-disk frontier/visited storage, parallelism, and specialized cyclic-join
+planners. Exceeding a limit reports INCOMPLETE and does not publish search results.
+
+## Validation and comparison
+
+The Python oracle independently cuts ground fact tuples into constants and holes,
+enumerates compatible equality partitions, then brute-force counts the resulting
+patterns. It compares entire output sets and exact supports across 27 configurations,
+not just a handful of expected examples. Native tests additionally exercise
+analytical-root behavior, grouped counts, indexes, parsing and resource limits.
+
+These semantics intentionally allow variable heads and additional structural
+patterns excluded by the old pipeline. Do not compare raw result counts as if
+the two engines searched identical pattern languages. Keep old benchmark results
+labelled legacy; new results use `fixed-k-v1` and record source/binary hashes.
+
+The public MeTTa format retains the existing `(var N)` convention for variables.
+Internally variables are typed separately from symbols/expressions. Existing
+comparison scripts reserve `(var N)` when parsing outputs; datasets using that
+literal constructor need a typed output format before external comparison.

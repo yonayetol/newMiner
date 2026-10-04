@@ -1,5 +1,27 @@
 # newminer
 
+## Fixed-size top-down miner (current development)
+
+The approved replacement starts with exactly K abstract clause slots and
+specializes the whole conjunction. It accepts raw facts, including nested
+expressions and variable head positions, without using the old single-pattern
+generator. Implementation and correctness tests are in [native/](native/README.md).
+
+```sh
+cargo build --release --offline --manifest-path native/Cargo.toml
+cargo test --release --offline --manifest-path native/Cargo.toml
+python3 scripts/test-fixed-topdown.py
+python3 scripts/benchmark-fixed-topdown.py tests/fixed-soda.metta \
+  --size 2 --support 2 --out out/fixed-soda-check
+```
+
+See the [approved plan](docs/fixed-size-top-down-miner-plan.md). Benchmarks use
+hard memory limits and explicit incomplete status; full-dataset performance
+validation is in progress. The implementations below are preserved as legacy
+baselines, not the new search algorithm.
+
+## Legacy MM2 miners
+
 `newminer` is an independent MM2/MORK experiment that preserves the pattern
 miner's conjunction language and public output:
 
