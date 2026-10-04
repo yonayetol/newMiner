@@ -1,0 +1,2 @@
+stats: Stats { states: 14099, frequent: 13441, pruned_support: 657, pruned_ground: 367746, pruned_bound: 6351210, domain_rejections: 56498, duplicates: 43471, query_cache_hits: 18916, projection_cache_hits: 26550, histogram_rows: 19786213, fact_checks: 9675131, join_pairs: 7164, max_frontier: 4092, max_relation_rows: 8182 }
+INCOMPLETE: time limit reached; search incomplete

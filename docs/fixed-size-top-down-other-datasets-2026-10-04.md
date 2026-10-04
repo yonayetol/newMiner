@@ -78,4 +78,22 @@ output has 584,698 lines and SHA-256
 `46adb249d2dfed3214767f686799cdfbc64387d5bd16701cd10a2df2fe024289`.
 [Its result JSON and compressed conjunctions](../mined-conjunctions/fixed-k-other-2026-10-04/edges10k-compact-complete/)
 preserve the binary and dataset hashes. This completes Edges 10K K=2/support=100;
-Edges 100K and K=3 cases remain unmeasured with the compact build.
+Full Edges 100K completion and K=3 cases remain unmeasured with this build.
+
+## Edges 100K cache pilot
+
+On the compact build, 30-second Edges 100K K=2/support=100 pilots gave:
+
+| Clause/projection cache budget | Processed states | Peak RSS KiB |
+| --- | ---: | ---: |
+| 300,000 rows | 14,099 | 89,016 |
+| 1,000,000 rows | 159,480 | 197,532 |
+
+The larger budget avoids substantial query-cache rebuilding early in this
+dataset. The native CLI now selects 1,000,000 rows when the filtered input has
+at least 5,000 facts, and 300,000 otherwise. A final 30-second check of this
+automatic choice recorded 8,189 input facts, a 1,000,000-row budget, 149,519
+states and 198,124 KiB peak RSS. The result JSON records the budget for both
+completed and incomplete runs. These pilots do not predict full-case completion
+or peak memory. The [pilot logs](../mined-conjunctions/fixed-k-other-2026-10-04/)
+are archived; the full Edges 100K result is still pending.

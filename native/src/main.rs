@@ -36,6 +36,14 @@ fn run() -> Result<(), String> {
     if let Some(predicate) = args.get(8) {
         facts.retain(|fact| matches!(fact, Term::Expr(xs) if xs.first() == Some(&Term::Symbol(predicate.as_str().into()))));
     }
+    if facts.len() >= 5_000 {
+        limits.cache_rows = 1_000_000;
+    }
+    let cache_rows = limits.cache_rows;
+    eprintln!(
+        "config: input_facts={} cache_rows={cache_rows}",
+        facts.len()
+    );
     let mut miner = Miner::new(facts, limits)?;
     let results = match miner.mine(k, threshold) {
         Ok(results) => results,
@@ -58,7 +66,7 @@ fn run() -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     }
     out.flush().map_err(|e| e.to_string())?;
-    println!("{{\"status\":\"complete\",\"algorithm\":\"fixed-k-v1\",\"facts\":{},\"size\":{k},\"support\":{threshold},\"conjunctions\":{},\"elapsed_s\":{},\"states\":{},\"frequent_states\":{},\"pruned_support\":{},\"pruned_ground\":{},\"pruned_bound\":{},\"domain_rejections\":{},\"duplicates\":{},\"query_cache_hits\":{},\"fact_checks\":{},\"join_pairs\":{},\"max_frontier\":{},\"max_relation_rows\":{}}}",
+    println!("{{\"status\":\"complete\",\"algorithm\":\"fixed-k-v1\",\"facts\":{},\"cache_rows\":{cache_rows},\"size\":{k},\"support\":{threshold},\"conjunctions\":{},\"elapsed_s\":{},\"states\":{},\"frequent_states\":{},\"pruned_support\":{},\"pruned_ground\":{},\"pruned_bound\":{},\"domain_rejections\":{},\"duplicates\":{},\"query_cache_hits\":{},\"fact_checks\":{},\"join_pairs\":{},\"max_frontier\":{},\"max_relation_rows\":{}}}",
         miner.fact_count(), results.len(), start.elapsed().as_secs_f64(), miner.stats.states,
         miner.stats.frequent, miner.stats.pruned_support, miner.stats.pruned_ground, miner.stats.pruned_bound,
         miner.stats.domain_rejections, miner.stats.duplicates, miner.stats.query_cache_hits,

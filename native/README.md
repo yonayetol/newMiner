@@ -58,7 +58,9 @@ Implemented optimizations:
   before queuing constant specializations. These are bounds, not exact joint counts.
 - A row-bounded clause-query cache, state limit, intermediate-row limit and timeout.
 - The default clause-query and projection cache budgets are 300,000 rows each;
-  the benchmark process cap still bounds actual memory use.
+  the native CLI uses 1,000,000 rows when its filtered input has at least 5,000
+  facts. The benchmark process cap still bounds actual memory use. The selected
+  budget is printed in the run log and completion summary.
 - Input symbols and nested expression nodes are shared. Visited patterns use
   exact, typed byte keys with compact integer IDs for symbols; long searches
   print progress every 100,000 states.

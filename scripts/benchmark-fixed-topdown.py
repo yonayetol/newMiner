@@ -82,6 +82,10 @@ def main():
             metadata.update(wall_s=float(fields[0]), user_s=float(fields[1]),
                             system_s=float(fields[2]), peak_rss_kib=int(fields[3]))
         lines = (args.out / 'run.log').read_text().splitlines()
+        config = next((re.fullmatch(r'config: input_facts=(\d+) cache_rows=(\d+)', line)
+                       for line in lines if line.startswith('config: ')), None)
+        if config is not None:
+            metadata.update(input_facts=int(config[1]), cache_rows=int(config[2]))
         summaries = [json.loads(line) for line in lines if line.startswith('{')]
         if status == 0 and summaries and summaries[-1]['status'] == 'complete' and output.is_file():
             summary = summaries[-1]

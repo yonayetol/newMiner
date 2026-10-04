@@ -1,0 +1,3 @@
+progress: states=100000 frequent=69030 outputs=28570 seen=105471 elapsed_s=16.9
+stats: Stats { states: 159480, frequent: 104406, pruned_support: 55074, pruned_ground: 1432493, pruned_bound: 18610952, domain_rejections: 603164, duplicates: 441751, query_cache_hits: 204865, projection_cache_hits: 191483, histogram_rows: 14193783, fact_checks: 7428134, join_pairs: 108560, max_frontier: 7072, max_relation_rows: 8182 }
+INCOMPLETE: time limit reached; search incomplete
