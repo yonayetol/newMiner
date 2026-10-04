@@ -1,0 +1,12 @@
+{
+  "status": "inconclusive",
+  "reason": "Current normal-miner reference timed out before final export",
+  "reference_timeout_s": 300,
+  "reference_memory_limit_mib": 2048,
+  "reference_log": "../../out/reference-logging-fixed-2026-10-03-galaxy-size3/run.log",
+  "newminer": 255,
+  "reference": null,
+  "missing": null,
+  "extra": null,
+  "support_mismatches": null
+}

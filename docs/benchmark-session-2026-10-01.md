@@ -1,95 +1,70 @@
-# Newminer local benchmark session — 2026-10-01
+# Existing miner vs. NewMiner benchmark
 
-This log records commands run locally in this repository. It distinguishes
-seeded generic-pattern support counting from full automatic mining: newminer
-currently has a generic nested candidate pipeline, while automatic recursive
-skeleton discovery is still being implemented.
+NewMiner: generic pipeline, measured 2026-10-03, error-level logging, 2 GiB
+memory cap, no swap, 600-second limit per case. All nine cases completed.
+Existing values come from the [recorded server benchmark](../../Pattern-miner-mm2/docs/benchmark-session-2026-10-01.md):
+server medians versus local single runs on different machines/builds, **not
+controlled speedup measurements**.
 
-## Environment and measurement
+Relations: `regulates` for edges/FREQ, `FEEDS_INTO` for Galaxy, `Inheritance`
+for Soda. Δ = NewMiner count − recorded existing count. RSS is in KiB.
+Raw count differences alone do not establish missing patterns.
 
-- MORK: `../MORK/target/release/mork`
-- Timing: `/usr/bin/time -f '%e %U %S %M'`
-- Dataset source: local files only
-- Edge fixture: `data/edges-gene-regulates-gene-10k.metta`, copied from
-  `../Pattern-miner-mm2/data/`; 10,000 bare expressions
+| Dataset | Support | Size | Existing s | NewMiner s | Existing RSS | NewMiner RSS | Existing count | NewMiner count | Δ |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Edges 10K | 100 | 2 | 62.98 | 11.33 | 272,248 | 15,420 | 6 | 20 | +14 |
+| Edges 10K | 100 | 3 | 65.89 | 145.26 | 273,356 | 18,128 | 20 | 114 | +94 |
+| FREQ-10K | 100 | 2 | 63.70 | 12.23 | 270,612 | 16,584 | 6 | 20 | +14 |
+| Galaxy | 10 | 2 | 177.02 | 8.02 | 1,901,568 | 19,332 | 10 | 9 | -1 |
+| Edges 100K | 100 | 2 | 826.92 | 186.58 | 3,336,444 | 106,092 | 77 | 163 | +86 |
+| Soda 10K | 100 | 2 | 41.87 | 47.26 | 36,864 | 32,140 | 16 | 59 | +43 |
+| Galaxy | 5 | 3 | 298.76 | 128.92 | 1,901,568 | 48,560 | 386 | 255 | -131 |
+| Edges 10K | 50 | 2 | — | 9.82 | — | 15,072 | — | 20 | — |
+| Edges 10K | 200 | 2 | — | 10.03 | — | 15,800 | — | 20 | — |
 
-The Pattern-miner benchmark record at
-`../Pattern-miner-mm2/docs/benchmark-session-2026-10-01.md` gives its server
-baseline for the same edge fixture: `regulates`, support 100, max size 2,
-62.98 seconds full mining and 272,248 KiB peak RSS. That is a full discovery
-run, so it is not directly comparable to newminer's current seeded-template
-measurement below.
+## Conjunction correctness
 
-## Heterogeneous nested gene-regulation fixture
+Actual local output sets, ignoring variable names and clause order.
+The local existing build differs from the historical server build above.
+Earlier size-2 reference captures are reused; size-3 references are fresh checks,
+not replacement timing baselines.
 
-Template:
+| Dataset / support / size | Existing distinct | NewMiner distinct | Missing | Extra | Support mismatches |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Edges 10K / 100 / 2 | 10 | 20 | 0 | 10 | 0 |
+| Edges 10K / 100 / 3 | 10 | 114 | 0 | 104 | 0 |
+| FREQ-10K / 100 / 2 | 10 | 20 | 0 | 10 | 0 |
+| Galaxy / 10 / 2 | 9 | 9 | 0 | 0 | 0 |
+| Soda 10K / 100 / 2 | 59 | 59 | 0 | 0 | 0 |
 
-```metta
-((regulates (gene (var 0)) (gene (var 1))))
-```
+The local existing miner emits 12 raw edge size-2 rows but 10 distinct patterns,
+20 raw edge size-3 rows but 10 distinct patterns, and 10 raw Galaxy size-2 rows
+but 9 distinct patterns. FREQ reuses the edge reference because the extracted
+FACT inputs are identical. The Galaxy size-3 and Edges 100K normal-miner
+references timed out after 300 seconds each, so those two set comparisons remain
+unverified. Galaxy's 386-versus-255 historical count difference remains
+unresolved, not proof of either missing patterns or duplicates.
 
-This is a nested, non-`Inheritance` expression. Its exact support is 812,
-which agrees with the Pattern-miner benchmark record.
+Independent join-oracle tests passed for 15 size-1, 107 size-2, and 902 size-3
+outputs, checking every emitted support. Four smoke tests and 15 expression
+unit tests passed.
 
-Three local runs at support 100:
+## Memory fix and outputs
 
-| Run | Wall | User CPU | System CPU | Peak RSS | Support |
-| ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 0.03 s | 0.02 s | 0.01 s | 7,904 KiB | 812 |
-| 2 | 0.03 s | 0.02 s | 0.00 s | 7,952 KiB | 812 |
-| 3 | 0.02 s | 0.02 s | 0.00 s | 7,972 KiB | 812 |
+The earlier size-3 OOM was caused by leaked diagnostic variable-label strings
+in MORK's trace formatter, triggered by the runner's `pure=trace` setting.
+The formatter now releases those strings; evaluation errors remain detectable
+at error level. A 200,000-render regression measured 0 KiB RSS growth.
+The earlier trace-enabled measurements are superseded, not comparable timings.
 
-Parameter sweep:
+[Mined conjunctions and comparison JSON](../mined-conjunctions/logging-fixed-2026-10-03/) ·
+[Measurements, CPU times and hashes](../mined-conjunctions/logging-fixed-2026-10-03/measurements.json)
 
-| Minimum support | Wall | Peak RSS | Emitted seed |
-| ---: | ---: | ---: | --- |
-| 25 | 0.03 s | 7,808 KiB | yes |
-| 50 | 0.02 s | 7,908 KiB | yes |
-| 100 | 0.02 s | 7,920 KiB | yes |
-| 400 | 0.02 s | 8,100 KiB | yes |
-| 800 | 0.02 s | 7,900 KiB | yes |
-| 1,000 | 0.02 s | 7,948 KiB | no |
-
-Run it with:
+Run from `newminer` in a systemd user session, after installing the updated
+MM2 helper and rebuilding MORK. Output directories must be new.
 
 ```sh
-SUPPORTS='25 50 100 400 800 1000' \
-  scripts/benchmark-edges-gene-regulates-10k.sh
-```
-
-## Existing local full newminer soda runs
-
-These runs exercise newminer's implemented automatic soda `Inheritance`
-topologies, rather than the generic seed path.
-
-| Support | Max size | Wall | Results | Conjunction output |
-| ---: | ---: | ---: | ---: | ---: |
-| 50 | 2 | 1 s | 91 | `soda-10k-support-50-size-2.metta` |
-| 100 | 2 | 1 s | 67 | `soda-10k-support-100-size-2.metta` |
-| 200 | 2 | 1 s | 43 | `soda-10k-support-200-size-2.metta` |
-| 50 | 3 | 3 s | 86 | `soda-10k-support-50-size-3.metta` |
-| 100 | 3 | 2 s | 30 | `soda-10k-support-100-size-3.metta` |
-| 200 | 3 | 2 s | 14 | `soda-10k-support-200-size-3.metta` |
-
-The corresponding normal MM2 runs completed at roughly 46–47 seconds for
-size two and timed out after 120 seconds for size three in this workspace.
-
-## Available local datasets from the Pattern-miner benchmark record
-
-The benchmark record also names `edges-gene-regulates-gene-100k.metta`,
-`galaxy.metta`, and `FREQ-10K.metta`; those files are server-only in this
-workspace and were not substituted with synthetic data. The two available
-local fixtures were run here: Ugly Soda 10K and edge gene-regulates 10K.
-
-Every benchmark runner copies its complete MORK output into
-`conjuncts-output/` using a descriptive name. The directory currently holds
-the six soda files listed above and these edge files:
-
-```text
-edges-gene-regulates-10k-regulates-support-25-size-1.metta
-edges-gene-regulates-10k-regulates-support-50-size-1.metta
-edges-gene-regulates-10k-regulates-support-100-size-1.metta
-edges-gene-regulates-10k-regulates-support-400-size-1.metta
-edges-gene-regulates-10k-regulates-support-800-size-1.metta
-edges-gene-regulates-10k-regulates-support-1000-size-1.metta
+python3 scripts/test-generic-growth.py
+python3 scripts/benchmark-generic-matrix.py --out out/recheck \
+  --archive mined-conjunctions/recheck --timeout 600 --memory-mib 2048
 ```

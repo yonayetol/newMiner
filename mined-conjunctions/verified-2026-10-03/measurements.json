@@ -1,0 +1,164 @@
+[
+  {
+    "dataset": "/home/yonas/Desktop/coding/mm2/newminer/data/edges-gene-regulates-gene-10k.metta",
+    "predicate": "regulates",
+    "min_support": 100,
+    "max_size": 2,
+    "input_rows": 812,
+    "unique_facts": 812,
+    "wall_s": 139.15,
+    "user_s": 138.22,
+    "system_s": 0.71,
+    "peak_rss_kib": 564608,
+    "conjunctions": 20,
+    "steps": 1077,
+    "output": "newminer-edges-gene-regulates-gene-10k-regulates-support-100-size-2-generic.metta",
+    "binary_sha256": "abdfed4e30021646a18699be1efeaaf20e65198cd6d4b4600b3ce8232dad9cac",
+    "dataset_sha256": "1ae9f1ae4df8f056228683f5e9d5c0b3e2ade0c9edbaa409755b3c4b870394b6",
+    "source_sha256": {
+      "newminer/src/generic-topdown.metta": "107da6238bd5f7b4b8693ba59cb19ab224b2fded1fcb2a247b49e4c1bdd9a0dd",
+      "newminer/src/generic-generator.metta": "e605fe2db59f6b8bc49ca35eecd7efbe1de55bab31ccbbe751e987a3d67c7c5b",
+      "MM2-Helper/indexed_growth.rs": "cc925e35af0b0c3bd365cbda0b0ef135038fcb0e1f0b5c42027304b760dfd546"
+    },
+    "status": "complete"
+  },
+  {
+    "dataset": "edges-gene-regulates-gene-10k",
+    "predicate": "regulates",
+    "min_support": 100,
+    "max_size": 3,
+    "status": "incomplete",
+    "log": "newminer/out/verified-matrix-2026-10-03/edges-gene-regulates-gene-10k-regulates-support-100-size-3/run.log"
+  },
+  {
+    "dataset": "/home/yonas/Desktop/coding/mm2/newminer/data/FREQ-10K.metta",
+    "predicate": "regulates",
+    "min_support": 100,
+    "max_size": 2,
+    "input_rows": 812,
+    "unique_facts": 812,
+    "wall_s": 137.24,
+    "user_s": 136.05,
+    "system_s": 0.81,
+    "peak_rss_kib": 564564,
+    "conjunctions": 20,
+    "steps": 1077,
+    "output": "newminer-FREQ-10K-regulates-support-100-size-2-generic.metta",
+    "binary_sha256": "abdfed4e30021646a18699be1efeaaf20e65198cd6d4b4600b3ce8232dad9cac",
+    "dataset_sha256": "7557501406c7b3d53d9446049b721c21faaf71ba11dd3aab1002912c506a65d5",
+    "source_sha256": {
+      "newminer/src/generic-topdown.metta": "107da6238bd5f7b4b8693ba59cb19ab224b2fded1fcb2a247b49e4c1bdd9a0dd",
+      "newminer/src/generic-generator.metta": "e605fe2db59f6b8bc49ca35eecd7efbe1de55bab31ccbbe751e987a3d67c7c5b",
+      "MM2-Helper/indexed_growth.rs": "cc925e35af0b0c3bd365cbda0b0ef135038fcb0e1f0b5c42027304b760dfd546"
+    },
+    "status": "complete"
+  },
+  {
+    "dataset": "/home/yonas/Desktop/coding/mm2/newminer/data/galaxy.metta",
+    "predicate": "FEEDS_INTO",
+    "min_support": 10,
+    "max_size": 2,
+    "input_rows": 2258,
+    "unique_facts": 2176,
+    "wall_s": 61.46,
+    "user_s": 61.13,
+    "system_s": 0.24,
+    "peak_rss_kib": 218724,
+    "conjunctions": 9,
+    "steps": 416,
+    "output": "newminer-galaxy-FEEDS_INTO-support-10-size-2-generic.metta",
+    "binary_sha256": "abdfed4e30021646a18699be1efeaaf20e65198cd6d4b4600b3ce8232dad9cac",
+    "dataset_sha256": "d948b45c5355a858d3687a659d1694752a9d77f2178b35011b0a575aaedbe7b8",
+    "source_sha256": {
+      "newminer/src/generic-topdown.metta": "107da6238bd5f7b4b8693ba59cb19ab224b2fded1fcb2a247b49e4c1bdd9a0dd",
+      "newminer/src/generic-generator.metta": "e605fe2db59f6b8bc49ca35eecd7efbe1de55bab31ccbbe751e987a3d67c7c5b",
+      "MM2-Helper/indexed_growth.rs": "cc925e35af0b0c3bd365cbda0b0ef135038fcb0e1f0b5c42027304b760dfd546"
+    },
+    "status": "complete"
+  },
+  {
+    "dataset": "edges-gene-regulates-gene-100k",
+    "predicate": "regulates",
+    "min_support": 100,
+    "max_size": 2,
+    "status": "incomplete",
+    "log": "newminer/out/verified-matrix-2026-10-03/edges-gene-regulates-gene-100k-regulates-support-100-size-2/run.log"
+  },
+  {
+    "dataset": "/home/yonas/Desktop/coding/mm2/newminer/data/ugly-sodaDrinker-10k.metta",
+    "predicate": "Inheritance",
+    "min_support": 100,
+    "max_size": 2,
+    "input_rows": 10000,
+    "unique_facts": 10000,
+    "wall_s": 349.46,
+    "user_s": 346.57,
+    "system_s": 1.86,
+    "peak_rss_kib": 1430148,
+    "conjunctions": 59,
+    "steps": 659,
+    "output": "newminer-ugly-sodaDrinker-10k-Inheritance-support-100-size-2-generic.metta",
+    "binary_sha256": "abdfed4e30021646a18699be1efeaaf20e65198cd6d4b4600b3ce8232dad9cac",
+    "dataset_sha256": "7e6662b506de0e50178492ebd9d807474d29fa19a2b00914abdb71764be66edd",
+    "source_sha256": {
+      "newminer/src/generic-topdown.metta": "107da6238bd5f7b4b8693ba59cb19ab224b2fded1fcb2a247b49e4c1bdd9a0dd",
+      "newminer/src/generic-generator.metta": "e605fe2db59f6b8bc49ca35eecd7efbe1de55bab31ccbbe751e987a3d67c7c5b",
+      "MM2-Helper/indexed_growth.rs": "cc925e35af0b0c3bd365cbda0b0ef135038fcb0e1f0b5c42027304b760dfd546"
+    },
+    "status": "complete"
+  },
+  {
+    "dataset": "galaxy",
+    "predicate": "FEEDS_INTO",
+    "min_support": 5,
+    "max_size": 3,
+    "status": "incomplete",
+    "log": "newminer/out/verified-matrix-2026-10-03/galaxy-FEEDS_INTO-support-5-size-3/run.log"
+  },
+  {
+    "dataset": "/home/yonas/Desktop/coding/mm2/newminer/data/edges-gene-regulates-gene-10k.metta",
+    "predicate": "regulates",
+    "min_support": 50,
+    "max_size": 2,
+    "input_rows": 812,
+    "unique_facts": 812,
+    "wall_s": 160.66,
+    "user_s": 159.59,
+    "system_s": 0.69,
+    "peak_rss_kib": 564612,
+    "conjunctions": 20,
+    "steps": 1082,
+    "output": "newminer-edges-gene-regulates-gene-10k-regulates-support-50-size-2-generic.metta",
+    "binary_sha256": "abdfed4e30021646a18699be1efeaaf20e65198cd6d4b4600b3ce8232dad9cac",
+    "dataset_sha256": "1ae9f1ae4df8f056228683f5e9d5c0b3e2ade0c9edbaa409755b3c4b870394b6",
+    "source_sha256": {
+      "newminer/src/generic-topdown.metta": "107da6238bd5f7b4b8693ba59cb19ab224b2fded1fcb2a247b49e4c1bdd9a0dd",
+      "newminer/src/generic-generator.metta": "e605fe2db59f6b8bc49ca35eecd7efbe1de55bab31ccbbe751e987a3d67c7c5b",
+      "MM2-Helper/indexed_growth.rs": "cc925e35af0b0c3bd365cbda0b0ef135038fcb0e1f0b5c42027304b760dfd546"
+    },
+    "status": "complete"
+  },
+  {
+    "dataset": "/home/yonas/Desktop/coding/mm2/newminer/data/edges-gene-regulates-gene-10k.metta",
+    "predicate": "regulates",
+    "min_support": 200,
+    "max_size": 2,
+    "input_rows": 812,
+    "unique_facts": 812,
+    "wall_s": 164.48,
+    "user_s": 163.4,
+    "system_s": 0.72,
+    "peak_rss_kib": 564652,
+    "conjunctions": 20,
+    "steps": 1082,
+    "output": "newminer-edges-gene-regulates-gene-10k-regulates-support-200-size-2-generic.metta",
+    "binary_sha256": "abdfed4e30021646a18699be1efeaaf20e65198cd6d4b4600b3ce8232dad9cac",
+    "dataset_sha256": "1ae9f1ae4df8f056228683f5e9d5c0b3e2ade0c9edbaa409755b3c4b870394b6",
+    "source_sha256": {
+      "newminer/src/generic-topdown.metta": "107da6238bd5f7b4b8693ba59cb19ab224b2fded1fcb2a247b49e4c1bdd9a0dd",
+      "newminer/src/generic-generator.metta": "e605fe2db59f6b8bc49ca35eecd7efbe1de55bab31ccbbe751e987a3d67c7c5b",
+      "MM2-Helper/indexed_growth.rs": "cc925e35af0b0c3bd365cbda0b0ef135038fcb0e1f0b5c42027304b760dfd546"
+    },
+    "status": "complete"
+  }
+]

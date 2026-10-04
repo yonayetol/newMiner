@@ -23,8 +23,11 @@ compact `newminer-sink-pair-support` statistic for the shared-object shape;
 this is the sum of squared predicate frequencies. It preserves the exact
 support while avoiding an 11-million-binding materialization in MORK.
 
-Size three currently covers the shared-subject topology. General size-three
-topology enumeration and cached groundings remain the next extension.
+The legacy soda-specific entry point covers shared-subject size-three shapes.
+The generic entry point discovers single-clause patterns recursively from
+FACT data, then enumerates connected variable mappings at arbitrary nested
+positions through sizes 1–3. It emits only the requested final size. Variable
+labels and clause order are canonicalized before repeated joins are counted.
 
 ```sh
 MORK_BIN=../MORK/target/release/mork scripts/run-tests.sh
@@ -33,10 +36,38 @@ scripts/benchmark-matrix.sh
 scripts/benchmark-edges-gene-regulates-10k.sh
 ```
 
-`data/edges-gene-regulates-gene-10k.metta` is a local-only heterogeneous
-fixture copied from Pattern-miner-mm2. It is intentionally ignored by Git.
-The edge benchmark exercises the nested `regulates(gene, gene)` template. The current normal MM2 miner entry point is seeded with an
-`Inheritance` pattern and therefore cannot provide a meaningful full-mining
-comparison for this heterogeneous dataset yet.
+Use the generic runner for nested benchmarks (data files remain Git-ignored):
+
+```sh
+python3 scripts/benchmark-generic.py data/edges-gene-regulates-gene-10k.metta \
+  regulates --support 100 --size 2 --out out/generic-edges10k
+python3 scripts/test-generic-growth.py
+python3 scripts/benchmark-generic-matrix.py --out out/generic-matrix \
+  --archive mined-conjunctions/generic-matrix --timeout 600
+```
+
+The runner filters the requested relation, accepts bare or FACT-wrapped data,
+and starts discovery from a root variable. It does not supply a `gene` seed.
+The output directory must be new; it retains inputs, logs, timing, hashes and
+conjunctions. `scripts/compare-conjunctions.py OLD NEW` compares actual patterns
+and support, ignoring variable names and clause order. The generic code reuses
+the existing recursive single-clause specializer; joining is NewMiner-owned.
+Install the helper extension (including `indexed_growth.rs`) and rebuild MORK
+before running the generic tests on another checkout.
+
+The growth regression test checks bound versus literal extension operands,
+self-growth, different predicates, nested variable sharing, and sizes 1–3.
+Every emitted support in the small fixture is checked by an independent join
+oracle. The matrix runner executes cases sequentially and archives completed
+outputs with measurements; a timeout remains marked incomplete.
+
+Generic benchmarks require a systemd user session. Each miner runs with a hard
+2 GiB memory cap and no swap (`--memory-mib` changes the cap); failure to create
+the scope fails the run rather than falling back to unlimited memory. Evaluation
+errors are logged at error level and invalidate the run. Do not enable trace
+logging for performance measurements: it formats query-traversal diagnostics.
+The helper installer also applies the MORK trace-formatter memory-leak fix.
+The Linux formatter regression can be run from `../MORK` with
+`cargo run --release -p mork-expr --example show-memory`.
 
 `oldy-newMiner-idea.pdf` is the architecture reference for this implementation.

@@ -1,0 +1,19 @@
+{
+  "reference": 10,
+  "newminer": 20,
+  "missing": [],
+  "extra": [
+    "(expanded-conjunct 2 ((regulates (gene (var 0)) (gene (var 1))) (regulates (gene (var 0)) (gene (var 2)))) 8672)",
+    "(expanded-conjunct 2 ((regulates (gene (var 0)) (var 1)) (regulates (gene (var 0)) (gene (var 2)))) 8672)",
+    "(expanded-conjunct 2 ((regulates (gene (var 0)) (gene (var 1))) (regulates (gene (var 1)) (gene (var 2)))) 1024)",
+    "(expanded-conjunct 2 ((regulates (gene (var 0)) (var 1)) (regulates (gene (var 2)) (gene (var 0)))) 1024)",
+    "(expanded-conjunct 2 ((regulates (gene (var 0)) (gene (var 1))) (regulates (gene (var 2)) (gene (var 1)))) 1478)",
+    "(expanded-conjunct 2 ((regulates (var 0) (gene (var 1))) (regulates (gene (var 1)) (gene (var 2)))) 1024)",
+    "(expanded-conjunct 2 ((regulates (var 0) (gene (var 1))) (regulates (gene (var 2)) (gene (var 1)))) 1478)",
+    "(expanded-conjunct 2 ((regulates (gene (var 0)) (var 1)) (regulates (gene (var 0)) (var 2))) 8672)",
+    "(expanded-conjunct 2 ((regulates (var 0) (gene (var 1))) (regulates (gene (var 1)) (var 2))) 1024)",
+    "(expanded-conjunct 2 ((regulates (var 0) (gene (var 1))) (regulates (var 2) (gene (var 1)))) 1478)"
+  ],
+  "support_mismatches": [],
+  "reference_file": "newminer/mined-conjunctions/verified-2026-10-03/existing-edges-gene-regulates-gene-10k-regulates-support-100-size-2.metta"
+}

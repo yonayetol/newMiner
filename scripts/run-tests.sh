@@ -36,4 +36,43 @@ grep -Fx -- "$generic_expected" "$generic_out_file" >/dev/null || {
   echo "output: $generic_out_file" >&2
   exit 1
 }
+for rejected in 'database fixed-regulation GTRD' '(Likes (var 0) tea) (Likes (var 0) tea)' '(Envelope (Payload (var 0)))'; do
+  if grep -F '(expanded-conjunct' "$generic_out_file" | grep -F -- "$rejected" >/dev/null; then
+    echo "unexpected generic candidate after normalization: $rejected" >&2
+    exit 1
+  fi
+done
 echo "PASS generic nested MM2 test"
+
+generic_root_out_file="$out_dir/generic-root.out.metta"
+"$mork_bin" run "$root/tests/generic-root-test.metta" "$generic_root_out_file" \
+  --aux-path "$root/src/newminer.metta" \
+  --aux-path "$root/src/generic-topdown.metta" \
+  --aux-path "$root/src/generic-generator.metta" \
+  --aux-path "$root/../Pattern-miner-mm2/src/freq/components/candidate-patterns.metta" \
+  --aux-path "$root/../Pattern-miner-mm2/src/freq/components/iterative-miner.metta" \
+  --steps 200000 --instrumentation 0 >/dev/null
+
+generic_root_expected='(expanded-conjunct 1 ((Likes (var 0) (var 1))) 2)'
+grep -Fx -- "$generic_root_expected" "$generic_root_out_file" >/dev/null || {
+  echo "missing generic root result: $generic_root_expected" >&2
+  echo "output: $generic_root_out_file" >&2
+  exit 1
+}
+echo "PASS generic root nested test"
+
+generic_regulates_out_file="$out_dir/generic-regulates.out.metta"
+"$mork_bin" run "$root/tests/generic-regulates-test.metta" "$generic_regulates_out_file" \
+  --aux-path "$root/src/newminer.metta" \
+  --aux-path "$root/src/generic-topdown.metta" \
+  --aux-path "$root/src/generic-generator.metta" \
+  --aux-path "$root/../Pattern-miner-mm2/src/freq/components/candidate-patterns.metta" \
+  --aux-path "$root/../Pattern-miner-mm2/src/freq/components/iterative-miner.metta" \
+  --steps 200000 --instrumentation 0 >/dev/null
+generic_regulates_expected='(expanded-conjunct 1 ((regulates (var 0) (var 1))) 2)'
+grep -Fx -- "$generic_regulates_expected" "$generic_regulates_out_file" >/dev/null || {
+  echo "missing nested regulates abstraction: $generic_regulates_expected" >&2
+  echo "output: $generic_regulates_out_file" >&2
+  exit 1
+}
+echo "PASS generic nested regulates abstraction test"

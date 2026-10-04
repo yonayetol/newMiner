@@ -1,0 +1,9 @@
+{
+  "reference": 59,
+  "newminer": 59,
+  "missing": [],
+  "extra": [],
+  "support_mismatches": [],
+  "reference_raw_count": 59,
+  "reference_reused_from": "../existing-freq-miner-s100-k2.metta (retained local normal-miner capture)"
+}
