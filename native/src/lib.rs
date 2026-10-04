@@ -361,6 +361,16 @@ struct Query {
     total: Count,
 }
 
+struct CachedQuery {
+    query: Query,
+    access: u64,
+}
+
+struct CachedProjection {
+    relation: Relation,
+    access: u64,
+}
+
 /// A lazy intersection of cached valuation histograms. Never clone whole
 /// domains or rescan fact rows to construct bounds for another search state.
 struct Domain {
@@ -445,9 +455,13 @@ pub struct Miner {
     symbol_ids: HashMap<Rc<str>, u32>,
     nested_facts: bool,
     index: HashMap<Constraint, Vec<usize>>,
-    cache: HashMap<Term, Query>,
+    cache: HashMap<Term, CachedQuery>,
+    cache_age: BTreeMap<u64, Term>,
+    cache_clock: u64,
     cache_rows: usize,
-    projections: HashMap<(Term, Vec<usize>), Relation>,
+    projections: HashMap<(Term, Vec<usize>), CachedProjection>,
+    projection_age: BTreeMap<u64, (Term, Vec<usize>)>,
+    projection_clock: u64,
     projection_rows: usize,
     limits: Limits,
     deadline: Instant,
@@ -527,8 +541,12 @@ impl Miner {
             nested_facts,
             index,
             cache: HashMap::new(),
+            cache_age: BTreeMap::new(),
+            cache_clock: 0,
             cache_rows: 0,
             projections: HashMap::new(),
+            projection_age: BTreeMap::new(),
+            projection_clock: 0,
             projection_rows: 0,
             limits,
             deadline,
@@ -556,9 +574,16 @@ impl Miner {
     }
     fn relation(&mut self, clause: &Term) -> Result<Query> {
         self.check()?;
-        if let Some(r) = self.cache.get(clause) {
+        if let Some(entry) = self.cache.get_mut(clause) {
             self.stats.query_cache_hits += 1;
-            return Ok(r.clone());
+            self.cache_age.remove(&entry.access);
+            self.cache_clock = self
+                .cache_clock
+                .checked_add(1)
+                .ok_or("cache clock overflow")?;
+            entry.access = self.cache_clock;
+            self.cache_age.insert(entry.access, clause.clone());
+            return Ok(entry.query.clone());
         }
         fn constraints(t: &Term, path: &mut Vec<usize>, out: &mut Vec<Constraint>) {
             if t.variables().is_empty() {
@@ -644,14 +669,34 @@ impl Miner {
             total,
         };
         if r.relation.rows.len() <= self.limits.cache_rows {
-            if self.cache_rows + r.relation.rows.len() > self.limits.cache_rows
+            while self.cache_rows + r.relation.rows.len() > self.limits.cache_rows
                 || self.cache.len() >= 4096
             {
-                self.cache.clear();
-                self.cache_rows = 0;
+                let (&old_access, old_clause) = self
+                    .cache_age
+                    .first_key_value()
+                    .ok_or("cache age index inconsistent")?;
+                let old_clause = old_clause.clone();
+                self.cache_age.remove(&old_access);
+                let old = self
+                    .cache
+                    .remove(&old_clause)
+                    .ok_or("cache age index inconsistent")?;
+                self.cache_rows -= old.query.relation.rows.len();
             }
             self.cache_rows += r.relation.rows.len();
-            self.cache.insert(clause.clone(), r.clone());
+            self.cache_clock = self
+                .cache_clock
+                .checked_add(1)
+                .ok_or("cache clock overflow")?;
+            self.cache_age.insert(self.cache_clock, clause.clone());
+            self.cache.insert(
+                clause.clone(),
+                CachedQuery {
+                    query: r.clone(),
+                    access: self.cache_clock,
+                },
+            );
         }
         Ok(r)
     }
@@ -770,21 +815,49 @@ impl Miner {
                     .filter(|v| shared.contains(v))
                     .collect(),
             );
-            if let Some(cached) = self.projections.get(&key) {
+            if let Some(cached) = self.projections.get_mut(&key) {
                 self.stats.projection_cache_hits += 1;
-                projected.push(cached.clone());
+                self.projection_age.remove(&cached.access);
+                self.projection_clock = self
+                    .projection_clock
+                    .checked_add(1)
+                    .ok_or("projection cache clock overflow")?;
+                cached.access = self.projection_clock;
+                self.projection_age.insert(cached.access, key);
+                projected.push(cached.relation.clone());
                 continue;
             }
             let r = self.project(r, &shared)?;
             if r.rows.len() <= self.limits.cache_rows {
-                if self.projection_rows + r.rows.len() > self.limits.cache_rows
+                while self.projection_rows + r.rows.len() > self.limits.cache_rows
                     || self.projections.len() >= 8192
                 {
-                    self.projections.clear();
-                    self.projection_rows = 0;
+                    let (&old_access, old_key) = self
+                        .projection_age
+                        .first_key_value()
+                        .ok_or("projection cache age index inconsistent")?;
+                    let old_key = old_key.clone();
+                    self.projection_age.remove(&old_access);
+                    let old = self
+                        .projections
+                        .remove(&old_key)
+                        .ok_or("projection cache age index inconsistent")?;
+                    self.projection_rows -= old.relation.rows.len();
                 }
                 self.projection_rows += r.rows.len();
-                self.projections.insert(key, r.clone());
+                self.projection_clock = self
+                    .projection_clock
+                    .checked_add(1)
+                    .ok_or("projection cache clock overflow")?;
+                self.projection_age
+                    .insert(self.projection_clock, key.clone());
+                self.projections.insert(
+                    key,
+                    CachedProjection {
+                        relation: r.clone(),
+                        access: self.projection_clock,
+                    },
+                );
             }
             projected.push(r);
         }

@@ -181,6 +181,21 @@ fn disabling_caches_preserves_complete_results() {
 }
 
 #[test]
+fn tiny_lru_caches_preserve_complete_results() {
+    let facts = parse_facts("(R a b) (R b a) (S a b)").unwrap();
+    let mut cached = Miner::new(facts.clone(), Limits::default()).unwrap();
+    let mut evicting = Miner::new(
+        facts,
+        Limits {
+            cache_rows: 2,
+            ..Limits::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(cached.mine(3, 1).unwrap(), evicting.mine(3, 1).unwrap());
+}
+
+#[test]
 fn projected_counts_do_not_confuse_private_and_shared_columns() {
     let mut m = miner("(R a x) (R a y) (R b x)");
     let private = vec![e(vec![s("R"), v(0), v(1)]), e(vec![s("R"), v(2), v(3)])];

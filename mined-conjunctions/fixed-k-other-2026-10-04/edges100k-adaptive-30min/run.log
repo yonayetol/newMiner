@@ -1,0 +1,24 @@
+config: input_facts=8189 cache_rows=1000000
+progress: states=100000 frequent=69030 outputs=28570 seen=105471 elapsed_s=15.7
+progress: states=200000 frequent=138971 outputs=59702 seen=207964 elapsed_s=62.8
+progress: states=300000 frequent=227689 outputs=111087 seen=307957 elapsed_s=205.0
+progress: states=400000 frequent=312485 outputs=160138 seen=408063 elapsed_s=396.2
+progress: states=500000 frequent=399728 outputs=209602 seen=508003 elapsed_s=552.9
+progress: states=600000 frequent=486670 outputs=258404 seen=608233 elapsed_s=641.4
+progress: states=700000 frequent=570007 outputs=308291 seen=707912 elapsed_s=738.0
+progress: states=800000 frequent=657476 outputs=358046 seen=807877 elapsed_s=832.6
+progress: states=900000 frequent=742628 outputs=404604 seen=908219 elapsed_s=947.6
+progress: states=1000000 frequent=821225 outputs=454584 seen=1008471 elapsed_s=990.4
+progress: states=1100000 frequent=908527 outputs=502240 seen=1107875 elapsed_s=1102.4
+progress: states=1200000 frequent=990361 outputs=546461 seen=1207940 elapsed_s=1181.1
+progress: states=1300000 frequent=1069995 outputs=593810 seen=1307970 elapsed_s=1231.0
+progress: states=1400000 frequent=1156608 outputs=643433 seen=1408458 elapsed_s=1303.6
+progress: states=1500000 frequent=1240400 outputs=689097 seen=1508251 elapsed_s=1407.6
+progress: states=1600000 frequent=1321113 outputs=738179 seen=1608195 elapsed_s=1438.7
+progress: states=1700000 frequent=1403476 outputs=785756 seen=1708036 elapsed_s=1506.5
+progress: states=1800000 frequent=1490355 outputs=832790 seen=1807935 elapsed_s=1618.5
+progress: states=1900000 frequent=1576721 outputs=884833 seen=1907876 elapsed_s=1667.1
+progress: states=2000000 frequent=1645959 outputs=924854 seen=2008338 elapsed_s=1707.2
+progress: states=2100000 frequent=1728381 outputs=970352 seen=2107908 elapsed_s=1775.8
+stats: Stats { states: 2166604, frequent: 1776419, pruned_support: 390184, pruned_ground: 28354376, pruned_bound: 558957839, domain_rejections: 11896338, duplicates: 8829969, query_cache_hits: 3153207, projection_cache_hits: 3155239, histogram_rows: 1147127242, fact_checks: 509067868, join_pairs: 1418575, max_frontier: 8837, max_relation_rows: 8182 }
+INCOMPLETE: time limit reached; search incomplete

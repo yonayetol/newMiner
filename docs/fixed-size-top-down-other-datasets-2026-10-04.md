@@ -17,7 +17,7 @@ facts have exactly the same SHA-256 as Edges 10K's raw file:
 | Edges 10K / `regulates` | 100 | 812 | Complete | 605.05 | 667,184 | 584,698 | 6 | +584,692 |
 | FREQ-10K / `regulates` | 100 | 812 | Same raw input as Edges 10K | — | — | 584,698¹ | 6 | +584,692¹ |
 | Galaxy / `FEEDS_INTO` | 10 | 2,176 unique | Complete | 76.92 | 486,764 | 103,493 | 10 | +103,483 |
-| Edges 100K / `regulates` | 100 | 8,182 unique | Timeout | 241.33 | 299,016 | — | 77 | — |
+| Edges 100K / `regulates` | 100 | 8,182 unique | Timeout (30 min) | 1,803.41 | 1,131,660 | — | 77 | — |
 
 ¹ Inferred from byte-identical prepared FREQ and Edges 10K inputs and identical
 parameters. FREQ was not timed again after the memory optimization.
@@ -96,4 +96,26 @@ automatic choice recorded 8,189 input facts, a 1,000,000-row budget, 149,519
 states and 198,124 KiB peak RSS. The result JSON records the budget for both
 completed and incomplete runs. These pilots do not predict full-case completion
 or peak memory. The [pilot logs](../mined-conjunctions/fixed-k-other-2026-10-04/)
-are archived; the full Edges 100K result is still pending.
+are archived. A user-run Edges 100K search with the adaptive 1,000,000-row
+cache, a 10,000,000-state cap and an 1,800-second timeout was **incomplete**:
+2,166,604 states processed in 1,803.41 wall seconds, with 1,131,660 KiB peak
+RSS. Its last progress line reported 970,352 provisional outputs at 2.1 million
+states; this is **not** a final count, and no complete conjunction file was
+published. The [30-minute run metadata](../mined-conjunctions/fixed-k-other-2026-10-04/edges100k-adaptive-30min/)
+preserves the binary hash and progress log.
+
+## Selective cache eviction pilot
+
+The clause-query and projection caches previously cleared every entry when
+full. They now evict the least recently used entries until the exact row budget
+is met. On the same Edges 100K K=2/support=100 workload, 30-second pilots were:
+
+| Cache behavior | Processed states | Peak RSS KiB |
+| --- | ---: | ---: |
+| Clear-all, adaptive 1,000,000 rows | 149,519 | 198,124 |
+| Selective clause-query eviction | 183,971 | 203,856 |
+| Selective clause-query and projection eviction | 182,024 | 204,724 |
+
+These incomplete pilots measure only early throughput; they do not establish
+full-run speedup or completion. The dual-eviction build retains exact relation
+keys and is checked against the native tests and independent oracle.
