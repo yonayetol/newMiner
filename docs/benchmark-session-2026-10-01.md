@@ -7,7 +7,9 @@ records the current implementation: identical 11,029 outputs in the controlled
 (K=2, support=100): 236,492 conjunctions in 51.17 seconds. Its broader pattern
 language means these counts are not directly interchangeable with this table.
 The later [conjunction filters](fixed-size-top-down-filtering-2026-10-04.md)
-remove abstract and embedded-clause outputs; their full 10K timing is pending.
+remove abstract and embedded-clause outputs. A full 10K K=2 rerun produced the
+same 236,492 lines byte-for-byte in 44.36 seconds; the timing difference is
+not a controlled speedup estimate.
 
 NewMiner: generic pipeline, measured 2026-10-03, error-level logging, 2 GiB
 memory cap, no swap, 600-second limit per case. All nine cases completed.

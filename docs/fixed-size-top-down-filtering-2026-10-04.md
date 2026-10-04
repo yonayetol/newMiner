@@ -22,28 +22,36 @@ matching nested clause cannot occur there.
 | --- | ---: | ---: | ---: |
 | Four-fact Soda fixture, K=3, support=2 | 856 | 748 | −108 |
 | 600-fact Soda sample, K=2, support=20 | 11,029 | 11,029 | 0 |
+| Full Soda, 10,000 `Inheritance` facts, K=2, support=100 | 236,492 | 236,492 | 0 |
 
 All 748 retained K=3 lines match the earlier output exactly, including support;
 there are no new lines. The 600-fact output is byte-for-byte identical. The
 filtered K=3 fixture completed in 0.41 seconds (7,644 KiB peak RSS). The final
 600-fact run took 2.13 seconds (58,192 KiB), compared with 1.82 seconds for
-the previous build. These are single runs: **there is no measured speedup on
-flat Soda data**. The early subtree prune is useful only where nested clauses
-can occur; a larger nested benchmark is still needed to measure its benefit.
+the previous build. The user-run full 10K measurement completed in 44.36
+seconds (509,480 KiB peak RSS), compared with 51.17 seconds (509,332 KiB) in
+the previous run. The full outputs are byte-for-byte identical (SHA-256
+`e5e36957acaef15d5722bcdc5d439eb0b3482d82da6874c47162636ebf8bbe1c`).
+Both runs used the same 10,000 filtered facts, K=2, support=100, a 2 GiB memory
+cap and 1,000,000-state limit; the later timeout allowance was 180 rather than
+120 seconds, and neither run reached it. These are single runs, so the timing
+difference does not establish a filter-induced speedup. The early subtree prune
+can help nested data; a larger nested benchmark is still needed to measure it.
 
 14 native tests and 35 independent exhaustive oracle configurations pass, with
 complete output sets and exact supports. A nested embedded-clause fixture checks
 the subtree rule; a repeated-variable test checks witness consistency.
 
-[Saved filtered K=3 conjunctions](../mined-conjunctions/fixed-k-filtered-2026-10-04/fixed-soda-k3-support-2.metta)
-and the [600-fact run metadata](../mined-conjunctions/fixed-k-filtered-2026-10-04/soda-600-k2-support-20-result.json)
-record the short checks. The previous complete 10K benchmark was made before
-this filter change, so its time and output should be treated as historical.
+[Saved filtered K=3 conjunctions](../mined-conjunctions/fixed-k-filtered-2026-10-04/fixed-soda-k3-support-2.metta),
+[600-fact run metadata](../mined-conjunctions/fixed-k-filtered-2026-10-04/soda-600-k2-support-20-result.json),
+and the [full 10K run](../mined-conjunctions/fixed-k-filtered-2026-10-04/soda10k-inheritance/result.json)
+record the checks. The full output is archived as `.metta.gz` beside its JSON,
+log and timing files. Decompress it using `gzip -cd PATH.metta.gz`.
 
-For a fresh full 10K comparison, run from `newminer` with a new output path:
+The completed full run was invoked from `newminer` with:
 
 ```sh
 python3 scripts/benchmark-fixed-topdown.py data/ugly-sodaDrinker-10k.metta \
-  --predicate Inheritance --size 2 --support 100 --timeout 120 \
-  --max-states 1000000 --out out/soda-10k-filtered-recheck
+  --predicate Inheritance --size 2 --support 100 --timeout 180 \
+  --max-states 1000000 --out out/soda-filtered-20261004-123658
 ```
