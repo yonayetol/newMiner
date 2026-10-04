@@ -59,6 +59,9 @@ Implemented optimizations:
 - A row-bounded clause-query cache, state limit, intermediate-row limit and timeout.
 - The default clause-query and projection cache budgets are 300,000 rows each;
   the benchmark process cap still bounds actual memory use.
+- Input symbols and nested expression nodes are shared. Visited patterns use
+  exact, typed byte keys with compact integer IDs for symbols; long searches
+  print progress every 100,000 states.
 - Immutable shared query rows: cache hits do not deep-copy relations.
 - Cached valuation histograms and grouped projections; lazy domain intersections
   start with the smallest histogram. Whole-domain upper bounds skip impossible

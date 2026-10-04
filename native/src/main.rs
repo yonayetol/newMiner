@@ -34,7 +34,7 @@ fn run() -> Result<(), String> {
     let data = std::fs::read_to_string(&args[1]).map_err(|e| e.to_string())?;
     let mut facts = parse_facts(&data)?;
     if let Some(predicate) = args.get(8) {
-        facts.retain(|fact| matches!(fact, Term::Expr(xs) if xs.first() == Some(&Term::Symbol(predicate.clone()))));
+        facts.retain(|fact| matches!(fact, Term::Expr(xs) if xs.first() == Some(&Term::Symbol(predicate.as_str().into()))));
     }
     let mut miner = Miner::new(facts, limits)?;
     let results = match miner.mine(k, threshold) {
@@ -53,7 +53,7 @@ fn run() -> Result<(), String> {
         writeln!(
             out,
             "(expanded-conjunct {k} {} {support})",
-            Term::Expr(p.clone()).render()
+            Term::Expr(p.clone().into()).render()
         )
         .map_err(|e| e.to_string())?;
     }

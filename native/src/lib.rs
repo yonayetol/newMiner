@@ -7,13 +7,77 @@ use std::time::{Duration, Instant};
 #[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub enum Term {
     Var(usize),
-    Symbol(String),
-    Expr(Vec<Term>),
+    Symbol(Rc<str>),
+    Expr(Rc<[Term]>),
 }
 pub type Pattern = Vec<Term>;
 pub type Count = u128;
 type Domains = BTreeMap<usize, Domain>;
 pub type Result<T> = std::result::Result<T, String>;
+
+/// Exact, compact search key. Symbols use database-local IDs, and every node
+/// carries a type tag and variable-length integer payload; keys cannot collide through
+/// rendering ambiguities such as a literal `(var N)` expression.
+fn pattern_key(p: &[Term], symbols: &HashMap<Rc<str>, u32>) -> Vec<u8> {
+    fn number(mut n: usize, out: &mut Vec<u8>) {
+        while n >= 128 {
+            out.push((n as u8 & 0x7f) | 0x80);
+            n >>= 7;
+        }
+        out.push(n as u8);
+    }
+    fn append(term: &Term, symbols: &HashMap<Rc<str>, u32>, out: &mut Vec<u8>) {
+        match term {
+            Term::Var(v) => {
+                out.push(0);
+                number(*v, out);
+            }
+            Term::Symbol(s) => {
+                out.push(1);
+                let id = symbols
+                    .get(s)
+                    .expect("search symbol came from the database");
+                number(*id as usize, out);
+            }
+            Term::Expr(xs) => {
+                out.push(2);
+                number(xs.len(), out);
+                for x in xs.iter() {
+                    append(x, symbols, out);
+                }
+            }
+        }
+    }
+    let mut out = Vec::new();
+    number(p.len(), &mut out);
+    for clause in p {
+        append(clause, symbols, &mut out);
+    }
+    out
+}
+
+#[cfg(test)]
+mod key_tests {
+    use super::{pattern_key, Term};
+    use std::collections::HashMap;
+    use std::rc::Rc;
+
+    #[test]
+    fn compact_keys_preserve_type_and_integer_boundaries() {
+        let literal: Rc<str> = "var".into();
+        let symbols = HashMap::from([(Rc::clone(&literal), 128)]);
+        let patterns = [
+            vec![Term::Var(127)],
+            vec![Term::Var(128)],
+            vec![Term::Symbol(Rc::clone(&literal))],
+            vec![Term::Expr(vec![Term::Var(0)].into())],
+            vec![Term::Expr(vec![Term::Symbol(literal), Term::Var(0)].into())],
+        ];
+        let keys: std::collections::HashSet<_> =
+            patterns.iter().map(|p| pattern_key(p, &symbols)).collect();
+        assert_eq!(keys.len(), patterns.len());
+    }
+}
 
 impl Term {
     pub fn vars(&self, out: &mut BTreeSet<usize>) {
@@ -22,7 +86,7 @@ impl Term {
                 out.insert(*v);
             }
             Self::Expr(xs) => {
-                for x in xs {
+                for x in xs.iter() {
                     x.vars(out);
                 }
             }
@@ -44,7 +108,7 @@ impl Term {
     pub fn render(&self) -> String {
         match self {
             Self::Var(v) => format!("(var {v})"),
-            Self::Symbol(s) => s.clone(),
+            Self::Symbol(s) => s.to_string(),
             Self::Expr(xs) => format!(
                 "({})",
                 xs.iter().map(Self::render).collect::<Vec<_>>().join(" ")
@@ -56,7 +120,12 @@ impl Term {
 /// Ground S-expressions with line comments, quoted strings and multiline input.
 /// Dollar-prefixed unquoted atoms are rejected, not silently made constants.
 pub fn parse_facts(input: &str) -> Result<Vec<Term>> {
-    fn read(chars: &[char], at: &mut usize, depth: usize) -> Result<Term> {
+    fn read(
+        chars: &[char],
+        at: &mut usize,
+        depth: usize,
+        symbols: &mut HashMap<String, Rc<str>>,
+    ) -> Result<Term> {
         if depth > 128 {
             return Err("input nesting exceeds 128 levels".into());
         }
@@ -70,10 +139,10 @@ pub fn parse_facts(input: &str) -> Result<Vec<Term>> {
                 match chars.get(*at) {
                     Some(')') => {
                         *at += 1;
-                        return Ok(Term::Expr(items));
+                        return Ok(Term::Expr(items.into()));
                     }
                     None => return Err("unterminated expression".into()),
-                    _ => items.push(read(chars, at, depth + 1)?),
+                    _ => items.push(read(chars, at, depth + 1, symbols)?),
                 }
             }
         }
@@ -106,7 +175,10 @@ pub fn parse_facts(input: &str) -> Result<Vec<Term>> {
                 );
             }
         }
-        Ok(Term::Symbol(token))
+        let interned = symbols
+            .entry(token)
+            .or_insert_with_key(|s| Rc::from(s.as_str()));
+        Ok(Term::Symbol(Rc::clone(interned)))
     }
     fn skip(chars: &[char], at: &mut usize) {
         loop {
@@ -124,12 +196,13 @@ pub fn parse_facts(input: &str) -> Result<Vec<Term>> {
     let chars: Vec<_> = input.chars().collect();
     let mut at = 0;
     let mut facts = Vec::new();
+    let mut symbols = HashMap::new();
     loop {
         skip(&chars, &mut at);
         if at == chars.len() {
             return Ok(facts);
         }
-        facts.push(read(&chars, &mut at, 0)?);
+        facts.push(read(&chars, &mut at, 0, &mut symbols)?);
     }
 }
 
@@ -237,7 +310,7 @@ fn witness_covers(
         (Term::Symbol(a), Term::Symbol(b)) => a == b,
         (Term::Expr(a), Term::Expr(b)) if a.len() == b.len() => a
             .iter()
-            .zip(b)
+            .zip(b.iter())
             .all(|(a, b)| witness_covers(a, b, mapped, covered)),
         _ => false,
     }
@@ -369,6 +442,7 @@ pub struct Stats {
 
 pub struct Miner {
     facts: Vec<Term>,
+    symbol_ids: HashMap<Rc<str>, u32>,
     nested_facts: bool,
     index: HashMap<Constraint, Vec<usize>>,
     cache: HashMap<Term, Query>,
@@ -396,6 +470,25 @@ impl Miner {
             .collect::<BTreeSet<_>>()
             .into_iter()
             .collect();
+        fn collect_symbols(t: &Term, symbols: &mut HashMap<Rc<str>, u32>) -> Result<()> {
+            match t {
+                Term::Symbol(s) if !symbols.contains_key(s) => {
+                    let id = u32::try_from(symbols.len()).map_err(|_| "too many symbols")?;
+                    symbols.insert(Rc::clone(s), id);
+                }
+                Term::Expr(xs) => {
+                    for x in xs.iter() {
+                        collect_symbols(x, symbols)?;
+                    }
+                }
+                _ => (),
+            }
+            Ok(())
+        }
+        let mut symbol_ids = HashMap::new();
+        for fact in &facts {
+            collect_symbols(fact, &mut symbol_ids)?;
+        }
         let nested_facts = facts.iter().any(|fact| {
             matches!(fact, Term::Expr(xs) if xs.iter().any(|part| matches!(part, Term::Expr(_))))
         });
@@ -430,6 +523,7 @@ impl Miner {
         }
         Ok(Self {
             facts,
+            symbol_ids,
             nested_facts,
             index,
             cache: HashMap::new(),
@@ -487,9 +581,10 @@ impl Miner {
                         true
                     }
                 },
-                (Term::Expr(ps), Term::Expr(fs)) if ps.len() == fs.len() => {
-                    ps.iter().zip(fs).all(|(p, f)| matching(p, f, bindings))
-                }
+                (Term::Expr(ps), Term::Expr(fs)) if ps.len() == fs.len() => ps
+                    .iter()
+                    .zip(fs.iter())
+                    .all(|(p, f)| matching(p, f, bindings)),
                 _ => p == f,
             }
         }
@@ -764,12 +859,23 @@ impl Miner {
             return Err("require size 1..3 and positive support".into());
         }
         let root: Pattern = (0..k).map(Term::Var).collect();
-        let mut seen = HashSet::from([root.clone()]);
+        let mut seen = HashSet::from([pattern_key(&root, &self.symbol_ids)]);
         let mut frontier = vec![(root, None)];
         let mut outputs = BTreeMap::new();
+        let started = Instant::now();
         while let Some((p, parent_support)) = frontier.pop() {
             self.check()?;
             self.stats.states += 1;
+            if self.stats.states.is_multiple_of(100_000) {
+                eprintln!(
+                    "progress: states={} frequent={} outputs={} seen={} elapsed_s={:.1}",
+                    self.stats.states,
+                    self.stats.frequent,
+                    outputs.len(),
+                    seen.len(),
+                    started.elapsed().as_secs_f64()
+                );
+            }
             let (support, domains) = self.evaluate(&p)?;
             if parent_support.is_some_and(|n| support > n) {
                 return Err("specialization increased support".into());
@@ -795,14 +901,15 @@ impl Miner {
                     return Ok(());
                 }
                 let child = canonical(&child);
-                if seen.contains(&child) {
+                let key = pattern_key(&child, &self.symbol_ids);
+                if seen.contains(&key) {
                     stats.duplicates += 1;
                     return Ok(());
                 }
                 if seen.len() >= self.limits.states {
                     return Err("state limit reached; search incomplete".into());
                 }
-                seen.insert(child.clone());
+                seen.insert(key);
                 frontier.push((child, Some(support)));
                 stats.max_frontier = stats.max_frontier.max(frontier.len());
                 Ok(())

@@ -7,7 +7,7 @@ fn s(x: &str) -> Term {
     Term::Symbol(x.into())
 }
 fn e(xs: Vec<Term>) -> Term {
-    Term::Expr(xs)
+    Term::Expr(xs.into())
 }
 fn miner(data: &str) -> Miner {
     Miner::new(parse_facts(data).unwrap(), Limits::default()).unwrap()

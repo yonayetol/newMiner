@@ -37,5 +37,33 @@ The pilots are incomplete and establish throughput for their first 30 seconds,
 not completed-case speedup. The 300k default is tested with the independent
 oracle before any longer rerun.
 
-Long Edges benchmarks using the 300k cache are still pending. Their output
-sets must be checked after completion before comparing counts.
+## Subsequent Edges 10K run and memory work
+
+A user-run Edges 10K K=2/support=100 search with the 300k cache, a 900-second
+timeout, 3,000,000-state limit and 2 GiB memory cap ended incomplete after
+729.68 seconds. Its peak RSS was 2,093,788 KiB, close to the cap, and the
+process exit was 124. The log is empty, so the exact stopping mechanism is
+unconfirmed; no conjunction count was published. The [run metadata](../mined-conjunctions/fixed-k-other-2026-10-04/edges10k-cache300k-long/result.json)
+is preserved.
+
+To reduce memory without changing the pattern language, the native miner now
+interns input symbols, shares immutable expression nodes, and keeps exact
+typed byte keys for visited states. Each key includes unambiguous tags and
+variable-length integers; no probabilistic hash alone decides equality.
+Long runs report search progress every 100,000 processed states.
+
+Same 30-second Edges 10K pilots at the 300k cache limit:
+
+| Storage | Processed states | Peak RSS KiB |
+| --- | ---: | ---: |
+| Original owned terms and full visited patterns | 140,270 | 313,084 |
+| Interned symbols | 176,353 | 225,468 |
+| Shared nested terms | 183,481 | 211,220 |
+| Compact typed visited keys | 187,477 | 178,016 |
+| Variable-length typed visited keys | 182,280 | 150,044 |
+
+These are incomplete pilot runs. The final version passes 14 native integration
+tests, one key-encoding unit test and 35 independent exhaustive oracle cases.
+Its completed 600-fact Soda output is byte-for-byte identical to the saved
+pre-change output (11,029 conjunctions). Full-scale Edges completion and memory
+use remain unverified.
