@@ -11,7 +11,8 @@ remove abstract and embedded-clause outputs. A full 10K K=2 rerun produced the
 same 236,492 lines byte-for-byte in 44.36 seconds; the timing difference is
 not a controlled speedup estimate.
 The current fixed-K miner's [other-dataset results](fixed-size-top-down-other-datasets-2026-10-04.md)
-include a completed Galaxy K=2 run and three Edges/FREQ timeout records.
+include completed Galaxy and Edges 10K K=2 runs. FREQ has byte-identical raw
+facts to Edges 10K; Edges 100K remains incomplete at the tested limit.
 
 NewMiner: generic pipeline, measured 2026-10-03, error-level logging, 2 GiB
 memory cap, no swap, 600-second limit per case. All nine cases completed.

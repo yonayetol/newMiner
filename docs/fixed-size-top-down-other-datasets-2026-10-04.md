@@ -1,8 +1,9 @@
 # Fixed-K benchmark on other datasets — 2026-10-04
 
-The native miner searches whole conjunctions over raw facts. Measurements here
+The native miner searches whole conjunctions over raw facts. The initial sweep
 used K=2, a 2 GiB process cap, a 1,000,000-state limit and 240 seconds per
-case. The relation filter selects source facts only; predicate heads inside
+case. The completed Edges 10K rerun used a 3,000,000-state limit and 900-second
+timeout. The relation filter selects source facts only; predicate heads inside
 patterns remain variables where the search chooses them.
 
 FREQ and Galaxy source files contain `(FACT ...)` records and other MeTTa
@@ -11,21 +12,24 @@ extracted the ground FACT bodies into raw-data copies. FREQ's 10,000 extracted
 facts have exactly the same SHA-256 as Edges 10K's raw file:
 `1ae9f1ae4df8f056228683f5e9d5c0b3e2ade0c9edbaa409755b3c4b870394b6`.
 
-| Dataset / selected relation | Support | Selected facts | Status | Wall s | Peak RSS KiB | Fixed-K conjunctions | Historical normal-miner count |
-| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: |
-| Edges 10K / `regulates` | 100 | 812 | Timeout | 241.26 | 295,068 | — | 6 |
-| FREQ-10K / `regulates` | 100 | 812 | Timeout | 241.06 | 295,148 | — | 6 |
-| Galaxy / `FEEDS_INTO` | 10 | 2,176 unique | Complete | 76.92 | 486,764 | 103,493 | 10 |
-| Edges 100K / `regulates` | 100 | 8,182 unique | Timeout | 241.33 | 299,016 | — | 77 |
+| Dataset / selected relation | Support | Selected facts | Status | Wall s | Peak RSS KiB | Fixed-K count | Historical normal count | Raw count difference |
+| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| Edges 10K / `regulates` | 100 | 812 | Complete | 605.05 | 667,184 | 584,698 | 6 | +584,692 |
+| FREQ-10K / `regulates` | 100 | 812 | Same raw input as Edges 10K | — | — | 584,698¹ | 6 | +584,692¹ |
+| Galaxy / `FEEDS_INTO` | 10 | 2,176 unique | Complete | 76.92 | 486,764 | 103,493 | 10 | +103,483 |
+| Edges 100K / `regulates` | 100 | 8,182 unique | Timeout | 241.33 | 299,016 | — | 77 | — |
+
+¹ Inferred from byte-identical prepared FREQ and Edges 10K inputs and identical
+parameters. FREQ was not timed again after the memory optimization.
 
 The historical counts and timings come from the [existing-miner benchmark](../../Pattern-miner-mm2/docs/benchmark-session-2026-10-01.md).
 They use a narrower pattern language and another machine, so count or time
 differences do not by themselves establish correctness or speedup. Incomplete
 cases have **no final conjunction count or output file**.
 
-The completed Galaxy output and all four JSON measurements, logs and CPU/RSS
-files are [archived here](../mined-conjunctions/fixed-k-other-2026-10-04/).
-The Galaxy conjunctions are losslessly compressed as `.metta.gz`.
+The completed Edges 10K and Galaxy outputs, earlier incomplete measurements,
+logs and CPU/RSS files are [archived here](../mined-conjunctions/fixed-k-other-2026-10-04/).
+Completed conjunctions are losslessly compressed as `.metta.gz`.
 
 ## Edges cache diagnostic
 
@@ -65,5 +69,13 @@ Same 30-second Edges 10K pilots at the 300k cache limit:
 These are incomplete pilot runs. The final version passes 14 native integration
 tests, one key-encoding unit test and 35 independent exhaustive oracle cases.
 Its completed 600-fact Soda output is byte-for-byte identical to the saved
-pre-change output (11,029 conjunctions). Full-scale Edges completion and memory
-use remain unverified.
+pre-change output (11,029 conjunctions).
+
+The user-run compact-key Edges 10K rerun completed: **584,698 conjunctions** in
+605.05 wall seconds, using 667,184 KiB peak RSS. It processed 2,357,687
+states and stayed below the 3,000,000-state and 2 GiB caps. The uncompressed
+output has 584,698 lines and SHA-256
+`46adb249d2dfed3214767f686799cdfbc64387d5bd16701cd10a2df2fe024289`.
+[Its result JSON and compressed conjunctions](../mined-conjunctions/fixed-k-other-2026-10-04/edges10k-compact-complete/)
+preserve the binary and dataset hashes. This completes Edges 10K K=2/support=100;
+Edges 100K and K=3 cases remain unmeasured with the compact build.
