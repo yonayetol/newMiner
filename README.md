@@ -20,6 +20,10 @@ hard memory limits and explicit incomplete status; full-dataset performance
 validation is in progress. The implementations below are preserved as legacy
 baselines, not the new search algorithm.
 
+The [patterns of patterns proposal](docs/patterns-of-patterns-proposal.md)
+describes grouping mined conjunctions with separate meta-support, preserved
+member evidence, and a maximum abstraction depth. Implementation is deferred.
+
 ## Legacy MM2 miners
 
 `newminer` is an independent MM2/MORK experiment that preserves the pattern
