@@ -23,6 +23,10 @@ class Hole:
 class Var:
     id: int
 
+@dataclass(frozen=True)
+class RigidVar:
+    id: int
+
 @lru_cache(None)
 def abstractions(fact):
     """All structural cuts: retain a constant/subtree or put a hole there."""
@@ -49,27 +53,34 @@ def eligible(p):
     if any(clause in subtrees(other) for i, clause in enumerate(p)
            for j, other in enumerate(p) if i != j):
         return False
-    def witness(pattern, specific, mapped):
+    def match(pattern, specific, mapped):
         if isinstance(pattern, Var):
             if pattern.id in mapped and mapped[pattern.id] != specific:
-                return None
+                return False
             mapped[pattern.id] = specific
-            return {pattern.id} if pattern == specific else set()
+            return True
         if isinstance(pattern, tuple):
-            if not isinstance(specific, tuple) or len(pattern) != len(specific):
-                return None
-            covered = set()
-            for left, right in zip(pattern, specific):
-                current = witness(left, right, mapped)
-                if current is None:
-                    return None
-                covered |= current
-            return covered
-        return set() if pattern == specific else None
-    if any(vars_in(clause) <= set().union(*(
-               (witness(clause, other, {}) or set()) for j, other in enumerate(p)
-               if i != j and clause != other))
-           for i, clause in enumerate(p)):
+            return (isinstance(specific, tuple) and len(pattern) == len(specific)
+                    and all(match(a, b, mapped) for a, b in zip(pattern, specific)))
+        return pattern == specific
+    def abstract_for_each_var(i, clause):
+        # Independently implement PeTTa's freeze-then-match definition, one
+        # variable at a time. The native implementation batches this check.
+        for variable in vars_in(clause):
+            witnesses = [other for j, other in enumerate(p)
+                         if j != i and variable in vars_in(other)]
+            if not witnesses:
+                return False
+            frozen = object()  # Cannot collide with a dataset symbol or term.
+            def freeze(term, target=False):
+                if isinstance(term, Var):
+                    return (frozen if term.id == variable else
+                            RigidVar(term.id) if target else term)
+                return tuple(freeze(x, target) for x in term) if isinstance(term, tuple) else term
+            if not all(match(freeze(clause), freeze(other, True), {}) for other in witnesses):
+                return False
+        return True
+    if any(abstract_for_each_var(i, clause) for i, clause in enumerate(p)):
         return False
     reached = {0}
     while True:
@@ -173,10 +184,36 @@ def read_output(path):
         result[k] = int(support)
     return result
 
+def check_filter_examples():
+    x, y, z, h = (Var(i) for i in range(4))
+    cases = [
+        ('standard covered clause',
+         (('R', x, y), ('R', x, 'a'), ('R', 'b', y)), False),
+        ('incompatible additional nested witness',
+         (('R', x, y), ('R', x, ('S', y)), ('R', 'b', y)), True),
+        ('variable head must stay fixed',
+         ((h, x, y), (h, x, 'a'), ('R', h, y)), True),
+        ('compatible head and argument witnesses',
+         ((h, x), (h, 'a'), ('R', x)), False),
+        ('repeated variable must stay fixed everywhere',
+         (('R', x, x), ('R', x, 'a'), ('R', 'b', x)), True),
+        ('private variable and specific constants in Ugly example',
+         ((h, x, y), (h, z, 'ugly'), ('Inheritance', 'Bob', y)), True),
+        ('chain is not redundant',
+         (('R', x, y), ('R', y, z), ('R', z, h)), True),
+        ('specialization of a redundant ancestor',
+         (('R', x, ('S', y)), ('R', x, 'a'), ('R', 'b', ('S', y))), True),
+    ]
+    for name, pattern, wanted in cases:
+        for order in permutations(pattern):
+            assert eligible(order) == wanted, name
+    print(f'PASS {len(cases)} per-variable filter cases in every clause order', flush=True)
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--binary', type=Path, default=ROOT / 'native/target/release/newminer-fixed')
     args = parser.parse_args()
+    check_filter_examples()
     fixtures = [
         ('mixed', [('R', 'a'), ('S', 'a')], (1, 2, 3), (1, 2, 3)),
         ('soda', [('I', 'abe', 'ugly'), ('I', 'abe', 'soda'), ('I', 'sara', 'ugly'), ('I', 'sara', 'soda')], (1, 2, 3), (1, 2, 5)),

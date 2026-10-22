@@ -33,9 +33,18 @@ variables (including head and nested positions). Frequent general patterns are
 emitted as well as their frequent specializations.
 
 Output also excludes constant clauses, clauses duplicated inside another
-clause's subtree, and clauses whose variables are each covered by a distinct
-compatible specialization witness. Exact subtree repetition is pruned during
-search because global specialization preserves it. Abstract clauses are checked
+clause's subtree, and abstract clauses under PeTTa's per-variable rule: every
+variable must occur in another clause, and **every** other clause containing it
+must be a compatible specialization while that variable is held fixed.
+One compatible witness cannot override an incompatible one. Variables are
+checked in heads and at every nested/repeated occurrence using typed identities.
+This preserves the intended rule without PeTTa's constant-head assumptions or
+literal sentinel encoding. For example, `(R $x $y)` survives alongside
+`(R $x (S $y))` and `(R b $y)`: the nested clause fails the frozen-`$y` check.
+The earlier any-witness filter could incorrectly reject this output.
+
+Exact subtree repetition is pruned during search because global specialization
+preserves it. Abstract clauses are checked
 at output time: a descendant can stop being abstract. The subtree check is
 skipped for flat input facts, where nested clause repetition cannot occur.
 See the [filtering checks](../docs/fixed-size-top-down-filtering-2026-10-04.md)
@@ -81,9 +90,12 @@ planners. Exceeding a limit reports INCOMPLETE and does not publish search resul
 
 The Python oracle independently cuts ground fact tuples into constants and holes,
 enumerates compatible equality partitions, then brute-force counts the resulting
-patterns. It compares entire output sets and exact supports across 33 configurations,
+patterns. It compares entire output sets and exact supports across 35 configurations,
 not just a handful of expected examples. Native tests additionally exercise
 analytical-root behavior, grouped counts, indexes, parsing and resource limits.
+The oracle implements abstraction independently by freezing one variable at a
+time and treating witness variables as rigid terms. Dedicated regressions cover
+incompatible additional witnesses and valid descendants of filtered parents.
 
 These semantics intentionally allow variable heads and additional structural
 patterns excluded by the old pipeline. Do not compare raw result counts as if

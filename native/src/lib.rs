@@ -266,7 +266,7 @@ fn output_eligible_for_input(p: &[Term], nested_facts: bool) -> bool {
         if reached.len() == old {
             // With only one distinct witness, covering every variable would
             // require an identical clause. Two witnesses require K >= 3.
-            return old == p.len() && (p.len() < 3 || !has_abstract_clause(p));
+            return old == p.len() && (p.len() < 3 || !has_abstract_clause(p, &sets));
         }
     }
 }
@@ -285,8 +285,10 @@ fn has_subtree_clause(p: &[Term]) -> bool {
     })
 }
 
-/// A witness preserves a variable at its position while specializing other
-/// positions of the candidate clause. Only preserved variables are covered.
+/// Match only candidate variables; witness variables are rigid target terms.
+/// The returned coverage records which candidate variables stayed unchanged.
+/// Requiring a variable in this set is equivalent to freezing it on both sides
+/// before matching, including every repeated, nested and head occurrence.
 fn witness_covers(
     candidate: &Term,
     witness: &Term,
@@ -316,19 +318,25 @@ fn witness_covers(
     }
 }
 
-fn has_abstract_clause(p: &[Term]) -> bool {
+/// PeTTa's per-variable rule: every variable must occur in another clause, and
+/// ALL other clauses containing it must be specializations with it held fixed.
+/// One successful witness must not hide an incompatible witness. This is an
+/// output filter only: further specialization can invalidate redundancy.
+fn has_abstract_clause(p: &[Term], variables: &[BTreeSet<usize>]) -> bool {
     p.iter().enumerate().any(|(i, clause)| {
-        let vars = clause.variables();
+        let vars = &variables[i];
         !vars.is_empty() && {
             let mut covered = BTreeSet::new();
             for (j, witness) in p.iter().enumerate() {
-                if i != j {
+                if i != j && !vars.is_disjoint(&variables[j]) {
                     let mut here = BTreeSet::new();
                     let mut mapped = BTreeMap::new();
-                    if witness_covers(clause, witness, &mut mapped, &mut here) && witness != clause
+                    if !witness_covers(clause, witness, &mut mapped, &mut here)
+                        || !vars.intersection(&variables[j]).all(|v| here.contains(v))
                     {
-                        covered.extend(here);
+                        return false;
                     }
+                    covered.extend(here);
                 }
             }
             vars.is_subset(&covered)

@@ -100,6 +100,82 @@ fn excludes_subtree_and_abstract_clauses_without_losing_descendants() {
 }
 
 #[test]
+fn every_clause_sharing_a_variable_must_pass_the_abstractness_check() {
+    // B witnesses x, C witnesses y, but B also contains y at an incompatible
+    // nested position. PeTTa's ALL-witnesses rule keeps A (and this output).
+    let p = vec![
+        e(vec![s("R"), v(0), v(1)]),
+        e(vec![s("R"), v(0), e(vec![s("S"), v(1)])]),
+        e(vec![s("R"), s("b"), v(1)]),
+    ];
+    assert!(output_eligible(&p));
+    assert!(output_eligible(&canonical(&p)));
+    let mut m = miner("(R a a) (R a (S a)) (R b a)");
+    assert_eq!(m.support(&p).unwrap(), 1); // x=a, y=a
+    assert_eq!(m.mine(3, 1).unwrap().get(&canonical(&p)), Some(&1));
+}
+
+#[test]
+fn frozen_variables_include_heads_and_repeated_occurrences() {
+    // The third clause shares h, but it moves h from the head to an argument.
+    // The second clause's good witness for h cannot override that conflict.
+    let head_conflict = vec![
+        e(vec![v(0), v(1), v(2)]),
+        e(vec![v(0), v(1), s("a")]),
+        e(vec![s("R"), v(0), v(2)]),
+    ];
+    assert!(output_eligible(&head_conflict));
+    assert!(output_eligible(&[
+        e(vec![s("R"), v(0), v(0)]),
+        e(vec![s("R"), v(0), s("a")]),
+        e(vec![s("R"), s("b"), v(0)]),
+    ]));
+    // A proper head witness and argument witness still remove a general clause.
+    assert!(!output_eligible(&[
+        e(vec![v(0), v(1)]),
+        e(vec![v(0), s("a")]),
+        e(vec![s("R"), v(1)]),
+    ]));
+}
+
+#[test]
+fn private_variables_and_specific_constants_do_not_become_redundant() {
+    // The user's Ugly example: A introduces x; C's Bob/Inheritance constants
+    // cannot match the more general A when testing whether C is abstract.
+    let p = vec![
+        e(vec![v(0), v(1), v(2)]),
+        e(vec![v(0), v(3), s("ugly")]),
+        e(vec![s("Inheritance"), s("Bob"), v(2)]),
+    ];
+    assert!(output_eligible(&p));
+    // A variable appearing elsewhere is insufficient without compatible heads.
+    assert!(output_eligible(&[
+        e(vec![s("R"), v(0), v(1)]),
+        e(vec![s("R"), v(0), s("a")]),
+        e(vec![s("S"), v(1)]),
+    ]));
+}
+
+#[test]
+fn output_redundancy_does_not_prune_valid_specializations() {
+    let parent = vec![
+        e(vec![s("R"), v(0), v(1)]),
+        e(vec![s("R"), v(0), s("a")]),
+        e(vec![s("R"), s("b"), v(1)]),
+    ];
+    assert!(!output_eligible(&parent));
+    // Exposing y as (S z) makes B incompatible as a witness for A's x.
+    let child = vec![
+        e(vec![s("R"), v(0), e(vec![s("S"), v(1)])]),
+        parent[1].clone(),
+        e(vec![s("R"), s("b"), e(vec![s("S"), v(1)])]),
+    ];
+    assert!(output_eligible(&child));
+    let mut m = miner("(R c (S d)) (R c a) (R b (S d))");
+    assert_eq!(m.mine(3, 1).unwrap().get(&canonical(&child)), Some(&1));
+}
+
+#[test]
 fn nested_expansion_and_sharing_are_global() {
     let mut m = miner("(R (DNA (gene 20))) (S (DNA (gene 20))) (S (DNA (gene 21)))");
     let parent = vec![e(vec![s("R"), v(0)]), e(vec![s("S"), v(0)])];

@@ -1,5 +1,13 @@
 # Fixed-K conjunction filtering — 2026-10-04
 
+Historical report: on 2026-10-09 the abstract-clause rule was corrected to
+PeTTa's per-variable **all-witnesses** condition. Each variable must occur in
+another clause, and every other clause containing it must be a compatible
+specialization with that variable held fixed. The earlier any-witness condition
+described below could reject valid outputs. See the current
+[filter definition](../native/README.md#search-and-matching); the measurements
+below belong to the earlier implementation.
+
 NewMiner now rejects three unwanted output forms:
 
 1. A clause with no pattern variable. This was already rejected during search.

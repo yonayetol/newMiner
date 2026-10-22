@@ -236,8 +236,11 @@ Do not confuse an invalid output with a dead search branch.
   duplicate-clause final outputs under the requested K-distinct-clause contract.
 - **Subtree clause:** if an entire clause occurs unchanged inside another,
   reject the branch; global substitutions preserve this repetition.
-- **Covered abstract clause:** exclude it from output when every variable is
-  preserved by at least one distinct compatible specialization witness.
+- **Covered abstract clause:** exclude it from output when every variable occurs
+  in another clause and all other clauses containing it are compatible
+  specialization witnesses with that variable held fixed (PeTTa's per-variable
+  rule, corrected 2026-10-09). A successful witness cannot override a conflicting
+  witness. Include head, nested and repeated variable positions.
   Continue searching: later substitutions can break a witness match.
 
 Output a state when it has K distinct, structured clauses, at least one variable
