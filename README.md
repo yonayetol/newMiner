@@ -22,7 +22,8 @@ baselines, not the new search algorithm.
 
 The [patterns of patterns proposal](docs/patterns-of-patterns-proposal.md)
 describes grouping mined conjunctions with separate meta-support, preserved
-member evidence, and a maximum abstraction depth. Implementation is deferred.
+member evidence, and a depth limit: lower depth shows broader representatives;
+higher depth exposes more specific patterns. Implementation is deferred.
 
 ## Legacy MM2 miners
 

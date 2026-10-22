@@ -5,9 +5,9 @@ The implementation baseline is commit `cde6a16`.
 
 Represent recurring structure across mined conjunctions with templates whose
 support counts the conjunctions they represent. Retain access to the members,
-their substitutions, and their original supports. A configurable maximum
-abstraction depth should let the user choose how many rounds of representation
-are allowed.
+their substitutions, and their original supports. The depth parameter controls
+how far to descend from broad representatives toward specific patterns:
+**lower depth means more abstract; higher depth means more detailed**.
 
 The motivation is the archived Ugly Soda run: 59 facts produced 84,503
 conjunctions of size three. Many records differ only in particular people or
@@ -20,16 +20,17 @@ underlying data.
 
 The requested direction is to treat existing conjunction records as the data
 for another level of pattern discovery, apply a minimum support at that level,
-and control repeated abstraction with a depth parameter. Reuse relevant
-abstractions already found by the top-down miner wherever possible.
+and control the detail of the resulting representation with a depth parameter.
+Reuse relevant abstractions already found by the top-down miner wherever
+possible.
 
 The proposed first version is a separate post-processing stage over a completed
 output file. Keep the source records available and produce a browsable family
 index. This permits evaluating representation quality before changing search.
 It does not reduce the work already spent enumerating the original patterns.
 
-Typed abstraction domains, selection scores, higher-level support units, and
-the serialized format below remain design choices. This feature does not
+Typed abstraction domains, selection scores, support units for families of
+families, and the serialized format below remain design choices. This feature does not
 establish a blanket rule that variable predicates are irrelevant, or change
 the existing miner's support and output eligibility rules.
 
@@ -54,9 +55,9 @@ changing which positions share a variable can change it.
 | Quantity | Meaning |
 | --- | --- |
 | Original support | The existing miner's match count against the original facts, such as 29 above. |
-| First-level meta-support | The number of distinct canonical source conjunction records matched by a template. |
+| Meta-support over source conjunctions | The number of distinct canonical source conjunction records matched by a template. |
 | Original clause count | The `3` inside `expanded-conjunct`; the template still describes a three-clause conjunction. |
-| Abstraction depth | The number of representation rounds above the original conjunction output. |
+| Representation depth | Distance down a selected hierarchy from broad representatives toward narrower families and original conjunctions. |
 
 A member contributes once to meta-support even if several substitutions,
 clause permutations, or discovery paths match it. Duplicate input lines must
@@ -214,45 +215,94 @@ create an extra supporting record merely by constructing a representative.
 
 ## Depth control and stopping
 
-Proposed parameter: `max_abstraction_depth`, with existing conjunction output
-at depth zero. This indexing convention and a default of one are proposals
-for the first implementation.
+The agreed direction is **lower depth for broader representations, higher depth
+for more specific patterns**. Measure depth downward from the selected broad
+representatives, with those roots at zero. The working parameter name is
+`max_abstraction_depth`; its final CLI spelling and default remain open.
 
-| Maximum depth | Allowed result |
+| Maximum depth | Allowed detail in the selected hierarchy |
 | ---: | --- |
-| 0 | Original conjunction records, without meta-abstraction. |
-| 1 | Families of original conjunction records, such as the 190 and nine examples. |
-| 2 | Families of the first-level representatives, retaining links to their members. |
-| n | At most n representation rounds. |
+| 0 | Broad qualifying representatives at the roots, with uncovered originals retained. |
+| 1 | Descend at most one edge to narrower families or original records. |
+| 2 | Descend at most two edges, exposing more specific families or original records. |
+| n | Descend at most n edges from the selected roots. |
 
-The maximum is a ceiling. Stop earlier if no admissible candidate meets the
-support threshold and selection criterion, or if a pass makes no change.
-Reject cycles and repeated representations. More depth permits broader
-organization; it does not guarantee stronger evidence or a better summary.
+An illustrative branch within the verified 190-record person-pair family is:
 
-Keep this parameter distinct from clause count K, specialization steps inside
-the current miner, compute limits, and the level displayed to a reader. A
-stored hierarchy can be viewed at several levels without being mined again.
+```metta
+;; Depth 0: broad person-pair representative
+((Inheritance (var 0) (var 1))
+ (Inheritance $PersonA (var 1))
+ (Inheritance $PersonB (var 1)))
 
-Above depth one, two support counts become useful:
+;; Depth 1: narrower family with Abe fixed
+((Inheritance (var 0) (var 1))
+ (Inheritance Abe (var 1))
+ (Inheritance $PersonB (var 1)))
+
+;; Depth 2: an original conjunction, Abe/Alaura
+((Inheritance (var 0) (var 1))
+ (Inheritance Abe (var 1))
+ (Inheritance Alaura (var 1)))
+```
+
+The root covers 190 original records. With pairs assigned by their first name
+in canonical file order, the Abe family covers 19 records, lines 84304–84322.
+The final record is line 84304, whose original-data support is 29. Its one
+source-record identity and its 29 raw-data matches are different quantities.
+Other people and pairs occupy sibling branches; the displayed branch does not
+discard them. Exact bindings and support metadata stay attached to the nodes.
+
+This is one possible selected hierarchy. Depth does not intrinsically equal
+the number of grounded positions, and different branches can reach original
+records at different depths. The choice of roots and intermediate families
+must be explicit. Where the underlying membership graph has multiple parents,
+depth is measured along a selected hierarchy or path; a canonical node does
+not necessarily have a unique depth across every path.
+
+The maximum is a ceiling on descent. Stop a branch at the requested depth, at
+an original record, or where no useful permitted refinement is available.
+Retain the representative there and preserve coverage of its members. Minimum
+support governs whether a family qualifies; reaching a greater depth cannot
+make an infrequent family qualify or justify discarding its original records.
+Reject cycles and repeated representations.
+
+Keep representation depth separate from the number of abstraction passes used
+to build the hierarchy, clause count K, internal search steps, and compute
+limits. Building families of families may move toward broader nodes; increasing
+the user's depth moves toward more specific nodes. A stored hierarchy can be
+viewed at different depths without being mined again. Whether the first version
+also uses the depth cap to limit hierarchy construction remains an implementation
+choice and must preserve the declared coverage guarantees.
+
+## Support for families of families
+
+The construction level of a metapattern is distinct from its position in the
+selected hierarchy. A family of families may be a broad depth-zero root.
+Two counts are useful wherever representatives have other representatives as
+members:
 
 | Count | Meaning and consequence |
 | --- | --- |
-| Immediate-member support | Number of distinct preceding-level records represented. This follows the idea of treating representations as the next data, but changes when grouping choices change. |
-| Original-leaf coverage | Number of distinct original conjunction IDs reachable through members. It preserves a common coverage unit across depths; overlapping families require set union. |
+| Immediate-member support | Number of distinct records in the declared input collection represented by the family. For a family of families these are child representatives, so the count depends on grouping choices. |
+| Original-leaf coverage | Number of distinct original conjunction IDs reachable through members. Overlapping families require set union. |
 
 For example, two child families covering ten original records each might
 cover only fifteen distinct originals if five overlap. Their parent has two
 immediate members and fifteen original leaves, not twenty leaves.
 
-Record both counts. The unit used by a threshold above depth one, and whether
-thresholds are configured per level, must be settled before implementing
-recursive abstraction. A previously accepted family may remain frequent by
-leaf coverage without supplying new evidence for a higher abstraction.
+Record both counts. Choose the support unit and threshold policy before
+implementing families of families; the displayed depth must not silently choose
+the unit. Counts come from declared membership, so changing the view depth alone
+does not change a family's support. A previously accepted family may remain
+frequent by leaf coverage without supplying new evidence for a broader family.
 
 ## Boundaries that preserve useful information
 
-Depth alone cannot prevent an unhelpfully broad template, even at depth one.
+Selecting a low depth must not admit an unhelpfully broad template merely to
+produce a compact view. Root representatives still need to satisfy the declared
+support, structure, and usefulness requirements.
+
 The proposed initial policy preserves clause count, predicate structure,
 argument roles, nested structure, and original variable-sharing relationships;
 it abstracts selected grounded constants within declared domains. Broader
@@ -284,8 +334,9 @@ account of what was discarded.
 
 ## Proposed representation and processing
 
-Each family needs a stable identity, a template with typed slots, its depth,
-the support unit and counts, and member identities. Preserve per-member
+Each family needs a stable identity, a template with typed slots, its position
+in the selected hierarchy, the support unit and counts, and member identities.
+Preserve per-member
 substitutions and original supports, plus links to broader or narrower
 families. These are design requirements for information retained, not a fixed
 serialization schema.
@@ -305,9 +356,14 @@ The proposed processing sequence is:
    cost. Count each source ID once.
 4. Select useful families under the declared policy, retain uncovered records,
    and preserve overlapping membership without duplicating evidence counts.
-5. Repeat only within the depth limit and the explicitly chosen higher-level
-   support semantics. Stop when no accepted change remains.
-6. Emit deterministic families, provenance, parameters, and measurements.
+5. Establish broad roots and permitted refinements under the selected hierarchy
+   policy. If constructing families of families, use their explicitly declared
+   support units and separate construction limits.
+6. Starting at those roots, descend no farther than the requested representation
+   depth. Retain original records and shallower terminal representatives so that
+   a limited-depth view preserves source coverage.
+7. Emit deterministic families, provenance, the selected view, parameters, and
+   measurements.
 
 Enumerating every possible metapattern can recreate the original explosion.
 Restricting candidate generation to compatible structural groups is a proposed
@@ -328,8 +384,12 @@ search pruning needs a separate correctness argument.
 - Choose all qualifying overlapping families, a selected cover, or a hierarchy
   with selected representatives. Specify deterministic tie-breaking and the
   ranking or encoding used to measure gain.
-- Confirm the proposed depth-zero convention and default maximum depth one.
-  Resolve support units and thresholds before enabling further rounds.
+- Choose the parameter's final name and default, roots, refinement edges, and
+  treatment of multiple-parent paths. Preserve the agreed direction: zero at
+  the selected broad roots, increasing toward specific patterns. Decide whether
+  the cap limits only output detail or also hierarchy construction.
+- Resolve support units and thresholds for families of families independently
+  of representation depth.
 - Decide whether a broad representative counts its own source record. The
   examples use inclusive source-record membership, with proper descendants
   available as a separate statistic.
@@ -351,8 +411,13 @@ search pruning needs a separate correctness argument.
   alignments, permutations, and overlapping paths. Detect conflicting supports.
 - Preserve evidenced binding combinations; exact decoding must not invent
   the absent man/woman member or lose a source record or its support.
-- Respect depth zero and every configured maximum; terminate on unchanged
-  passes. Test the chosen support semantics using overlapping child families.
+- At depth zero expose the selected broad representatives. Increasing depth
+  permits descent to narrower families and eventually original conjunctions;
+  never interpret it as permission for more upward abstraction passes.
+- Respect every configured depth cap, stop at terminal nodes, and retain
+  coverage of all source IDs at every view depth. Keep a family's membership
+  counts unchanged when only the view depth changes. Test the chosen support
+  semantics using overlapping child families.
 - Produce deterministic output and disclose incomplete runs. Report source
   count, selected family count, uncovered count, unique coverage, runtime,
   peak memory, and total encoded size if claiming compression.
