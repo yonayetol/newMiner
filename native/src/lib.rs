@@ -1,6 +1,6 @@
 //! Fixed-K whole-conjunction specialization over an isolated ground database.
 //! No single-pattern mining stage and no dependencies on the legacy miner.
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -444,6 +444,10 @@ impl Default for Limits {
 pub struct Stats {
     pub states: usize,
     pub frequent: usize,
+    /// Greatest specialization depth of an evaluated state (the root is zero).
+    pub max_depth: usize,
+    /// Frequent states whose expansion stops at the requested depth ceiling.
+    pub depth_cutoffs: usize,
     pub pruned_support: usize,
     pub pruned_ground: usize,
     pub pruned_bound: usize,
@@ -935,18 +939,31 @@ impl Miner {
             .collect::<Result<Vec<_>>>()?;
         self.count_relations(p, rs)
     }
-    pub fn mine(&mut self, k: usize, threshold: Count) -> Result<BTreeMap<Pattern, Count>> {
+    /// Mine every eligible frequent state within `depth` specialization steps.
+    /// The initial K-clause root is at zero; each existing global substitution
+    /// (value binding, shape exposure, or variable identification) costs one.
+    pub fn mine(
+        &mut self,
+        k: usize,
+        threshold: Count,
+        depth: usize,
+    ) -> Result<BTreeMap<Pattern, Count>> {
         if !(1..=3).contains(&k) || threshold == 0 {
             return Err("require size 1..3 and positive support".into());
         }
         let root: Pattern = (0..k).map(Term::Var).collect();
         let mut seen = HashSet::from([pattern_key(&root, &self.symbol_ids)]);
-        let mut frontier = vec![(root, None)];
+        // FIFO discovery gives each canonical state its shortest reachable
+        // depth. A deeper route must not consume a shallower route's remaining
+        // specialization budget (e.g. building a ground expression piecemeal
+        // versus binding that complete observed expression in one step).
+        let mut frontier = VecDeque::from([(root, None, 0usize)]);
         let mut outputs = BTreeMap::new();
         let started = Instant::now();
-        while let Some((p, parent_support)) = frontier.pop() {
+        while let Some((p, parent_support, current_depth)) = frontier.pop_front() {
             self.check()?;
             self.stats.states += 1;
+            self.stats.max_depth = self.stats.max_depth.max(current_depth);
             if self.stats.states.is_multiple_of(100_000) {
                 eprintln!(
                     "progress: states={} frequent={} outputs={} seen={} elapsed_s={:.1}",
@@ -957,7 +974,14 @@ impl Miner {
                     started.elapsed().as_secs_f64()
                 );
             }
-            let (support, domains) = self.evaluate(&p)?;
+            let at_ceiling = current_depth >= depth;
+            // Ceiling states still receive their ordinary exact support and
+            // output checks, but need no domains for generating children.
+            let (support, domains) = if at_ceiling {
+                (self.support(&p)?, Domains::new())
+            } else {
+                self.evaluate(&p)?
+            };
             if parent_support.is_some_and(|n| support > n) {
                 return Err("specialization increased support".into());
             }
@@ -969,6 +993,13 @@ impl Miner {
             if output_eligible_for_input(&p, self.nested_facts) {
                 outputs.insert(p.clone(), support);
             }
+            if at_ceiling {
+                self.stats.depth_cutoffs += 1;
+                continue;
+            }
+            // current_depth < depth, so this addition cannot overflow even
+            // when the caller supplies usize::MAX as the finite ceiling.
+            let child_depth = current_depth + 1;
             let mut schedule = |child: Pattern, stats: &mut Stats| -> Result<()> {
                 if Instant::now() >= self.deadline {
                     return Err("time limit reached; search incomplete".into());
@@ -991,7 +1022,7 @@ impl Miner {
                     return Err("state limit reached; search incomplete".into());
                 }
                 seen.insert(key);
-                frontier.push((child, Some(support)));
+                frontier.push_back((child, Some(support), child_depth));
                 stats.max_frontier = stats.max_frontier.max(frontier.len());
                 Ok(())
             };

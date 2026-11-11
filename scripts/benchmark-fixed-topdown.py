@@ -24,6 +24,7 @@ def main():
     parser.add_argument('--predicate', help='optional explicit top-level relation filter; omitted means all facts')
     parser.add_argument('--size', type=int, choices=(1, 2, 3), default=2)
     parser.add_argument('--support', type=int, default=100)
+    parser.add_argument('--depth', type=int, required=True, help='required nonnegative specialization ceiling')
     parser.add_argument('--timeout', type=int, default=300)
     parser.add_argument('--memory-mib', type=int, default=2048)
     parser.add_argument('--max-states', type=int, default=200000)
@@ -32,6 +33,8 @@ def main():
     parser.add_argument('--binary', type=Path, help='optional frozen baseline executable for controlled A/B tests')
     parser.add_argument('--source-revision', help='source commit for a frozen executable; records revision hashes instead of working-tree hashes')
     args = parser.parse_args()
+    if args.depth < 0:
+        parser.error('depth must be nonnegative')
     if min(args.support, args.timeout, args.memory_mib, args.max_states, args.max_rows) < 1:
         parser.error('support and resource limits must be positive')
     binary = (args.binary or ROOT / 'native/target/release/newminer-fixed').resolve()
@@ -46,7 +49,7 @@ def main():
     result_file = args.out / 'result.json'
     # Include filter only in metadata; use a safe fixed filename component.
     relation = re.sub(r'[^A-Za-z0-9_-]', '_', args.predicate) if args.predicate is not None else 'all-relations'
-    name = f'newminer-fixed-k-v1-{dataset.stem}-{relation}-support-{args.support}-size-{args.size}.metta'
+    name = f'newminer-fixed-k-v1-{dataset.stem}-{relation}-support-{args.support}-size-{args.size}-depth-{args.depth}.metta'
     output = args.out / name
     start = time.monotonic()
     sources = sorted((ROOT / 'native/src').glob('*.rs'))
@@ -58,7 +61,7 @@ def main():
         revision = None
         source_hashes = {str(p.relative_to(ROOT)): sha(p) for p in sources}
     metadata = dict(algorithm='fixed-k-v1', status='running', dataset=str(dataset),
-                    predicate=args.predicate, size=args.size, support=args.support,
+                    predicate=args.predicate, size=args.size, support=args.support, depth=args.depth,
                     timeout_s=args.timeout, memory_limit_mib=args.memory_mib,
                     max_states=args.max_states, max_rows=args.max_rows,
                     dataset_sha256=sha(dataset), binary_sha256=sha(binary),
@@ -68,7 +71,7 @@ def main():
                'systemd-run', '--user', '--scope', '--quiet',
                '-p', f'MemoryMax={args.memory_mib}M', '-p', 'MemorySwapMax=0',
                'timeout', '--kill-after=10s', str(args.timeout + 5),
-               str(binary), str(dataset), str(args.size), str(args.support), str(output),
+               str(binary), str(dataset), str(args.size), str(args.support), str(args.depth), str(output),
                str(args.max_states), str(args.max_rows), str(args.timeout)]
     if args.predicate is not None:
         command.append(args.predicate)
@@ -89,6 +92,8 @@ def main():
         summaries = [json.loads(line) for line in lines if line.startswith('{')]
         if status == 0 and summaries and summaries[-1]['status'] == 'complete' and output.is_file():
             summary = summaries[-1]
+            if summary.get('depth') != args.depth:
+                raise ValueError('engine depth does not match requested ceiling')
             rows = output.read_text().splitlines()
             if len(rows) != summary['conjunctions'] or any(not row.startswith(f'(expanded-conjunct {args.size} ') for row in rows):
                 raise ValueError('output count/format does not match completion summary')

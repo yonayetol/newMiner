@@ -1,7 +1,32 @@
-# Patterns of patterns proposal
+# Earlier patterns-of-patterns proposal (superseded)
 
-Status: design proposal, 2026-10-22. Implementation is deferred until requested.
-The implementation baseline is commit `cde6a16`.
+Status: superseded by the agreed
+[MM2 specialization depth ceiling](specialization-depth.md), implemented
+2026-10-23 as MeTTa rules executed by MM2/MORK. Its required `depth`
+parameter limits the specialization search and preserves existing support and
+output semantics. It requires no grouping, meta-support, or descendant counting.
+
+The material below records the earlier discussion and the removed Python
+prototype. It is historical context, not the current implementation plan.
+The prototype's [historical description](pattern-families.md) remains available;
+its scripts and tests have been deleted. The miner implementation baseline
+referenced in that work is commit `cde6a16`.
+
+## Historical proposal and prototype
+
+The first version selects disjoint structural families, preserves the
+variable/constant mask, and refines only to the requested depth. Meta-support
+counts distinct original source conjunctions at every depth. The default writes
+plain `expanded-conjunct` rows, with comments separating representative
+meta-support from retained-original support. `--with-index` optionally retains
+a portable source index and all original supports. The defaults are maximum
+depth zero and minimum meta-support two; the CLI option is `--max-depth`.
+
+The sections below retain the broader design discussion. Immediate-child
+support thresholds, families crossing structural masks (including the broad
+215/21 examples), arbitrary overlapping family selection, standalone storage
+compression, and integration into the original miner's enumeration are future
+work. They are not claims about the implemented stage.
 
 Represent recurring structure across mined conjunctions with templates whose
 support counts the conjunctions they represent. Retain access to the members,
@@ -24,13 +49,16 @@ and control the detail of the resulting representation with a depth parameter.
 Reuse relevant abstractions already found by the top-down miner wherever
 possible.
 
-The proposed first version is a separate post-processing stage over a completed
-output file. Keep the source records available and produce a browsable family
-index. This permits evaluating representation quality before changing search.
+The implemented first version is a separate post-processing stage over a
+completed output file. It leaves the source file intact and writes a compact
+view; an optional family index supports exact member inspection and restoration.
+The default avoids storing the full forest and performing index-validation work.
+This permits evaluating representation quality before changing search.
 It does not reduce the work already spent enumerating the original patterns.
 
-Typed abstraction domains, selection scores, support units for families of
-families, and the serialized format below remain design choices. This feature does not
+Broader abstraction domains, selection scores, and immediate-child support for
+families of families remain design choices; the notation below is illustrative.
+This feature does not
 establish a blanket rule that variable predicates are irrelevant, or change
 the existing miner's support and output eligibility rules.
 
@@ -65,13 +93,21 @@ not inflate the count. The proposed identity is the canonical conjunction
 within a particular source run, with original support retained as metadata;
 conflicting support values for the same identity require an input error.
 
-For a template `T` over source records `P`, define:
+For a template `T` and its structural/alignment constraints `C` over source
+records `P`, define:
 
 ```text
-members(T) = { id(p) | p in P and T matches p }
-meta_support(T) = size(members(T))
-frequent(T) = meta_support(T) >= min_meta_support
+members(T, C) = { id(p) | p in P and p satisfies T and C }
+meta_support(T, C) = size(members(T, C))
+frequent(T, C) = meta_support(T, C) >= min_meta_support
 ```
+
+In the implemented stage, `C` retains the original structural skeleton and
+canonical slot alignment; fixed slot bindings specialize that skeleton.
+Equality masks and symmetric-pair ordering therefore remain part of the
+matching rule even when the displayed template hides them. The optional portable
+bundle records these constraints and exact member IDs; the plain view alone is
+not a lossless encoding.
 
 The support field inside each record must be generalized or excluded from
 structural matching to group records with different original supports. Preserve
@@ -87,8 +123,8 @@ separate mining problem.
 Line numbers below are one-based and inclusive, from
 `out/ugly59-k3-support4-20261009/newminer-conjunctions.metta`.
 The archived run used **minimum original support 4**, size 3, and 59 facts.
-It predates the current all-witness filter correction, so these counts describe
-that archive rather than a new run of the current baseline.
+The archive predates the all-witness filter correction. A verification run of
+the current native miner on 2026-10-22 reproduced its output byte for byte.
 
 The following `pattern-of-patterns` expressions are illustrative notation,
 not an implemented API. The outer count is meta-support. `$OriginalSupport`
@@ -217,8 +253,9 @@ create an extra supporting record merely by constructing a representative.
 
 The agreed direction is **lower depth for broader representations, higher depth
 for more specific patterns**. Measure depth downward from the selected broad
-representatives, with those roots at zero. The working parameter name is
-`max_abstraction_depth`; its final CLI spelling and default remain open.
+representatives, with those roots at zero. The working parameter name
+`max_abstraction_depth` was used during design; the implemented CLI spelling is
+`--max-depth`, defaulting to zero.
 
 | Maximum depth | Allowed detail in the selected hierarchy |
 | ---: | --- |
@@ -271,9 +308,9 @@ Keep representation depth separate from the number of abstraction passes used
 to build the hierarchy, clause count K, internal search steps, and compute
 limits. Building families of families may move toward broader nodes; increasing
 the user's depth moves toward more specific nodes. A stored hierarchy can be
-viewed at different depths without being mined again. Whether the first version
-also uses the depth cap to limit hierarchy construction remains an implementation
-choice and must preserve the declared coverage guarantees.
+viewed at different depths without being mined again if those nodes have
+already been constructed. The implemented stage uses the depth cap to stop
+child construction while preserving coverage of every original source record.
 
 ## Support for families of families
 
@@ -374,7 +411,7 @@ Using families to prune the original search is a later problem. A frequent
 abstract parent does not prove that its unseen specializations are irrelevant;
 search pruning needs a separate correctness argument.
 
-## Decisions before implementation
+## Remaining design choices beyond the initial implementation
 
 - Choose an initial output contract: a readable family index referencing the
   original output, or a standalone reversible encoding.
@@ -396,7 +433,7 @@ search pruning needs a separate correctness argument.
 - Keep original support as metadata by default, or explicitly allow templates
   to constrain it. Do not silently interpret it as another meta-support count.
 
-## Acceptance criteria for the later implementation
+## Acceptance criteria for the broader design
 
 - Recover exactly the 190-person-pair and nine-property-pair memberships from
   the archived corpus under the stated domain constraints.
