@@ -25,7 +25,8 @@ support=$3
 depth=$4
 allow_variable_predicates=$5
 output=$6
-[[ $size =~ ^[123]$ ]] || fail 'size must be 1, 2, or 3'
+# MORK's 63-element query includes one conjunction head.
+[[ $size =~ ^[1-9][0-9]?$ ]] && (( size <= 62 )) || fail 'size must be between 1 and 62'
 [[ $support =~ ^[1-9][0-9]*$ ]] || fail 'support must be a positive integer'
 [[ $depth =~ ^(0|[1-9][0-9]*)$ ]] || fail 'depth must be a nonnegative integer'
 [[ $allow_variable_predicates == true || $allow_variable_predicates == false ]] || fail 'allow-variable-predicates must be true or false'
@@ -65,6 +66,10 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+modules=(fixed-depth-canonical fixed-depth-support)
+if (( size > 3 )); then
+  modules=(fixed-depth-wide-canonical fixed-depth-wide)
+fi
 started_at=$EPOCHREALTIME
 
 # convert's arguments use MORK's prefix expression syntax. Every complete
@@ -95,9 +100,9 @@ RUST_LOG=error /usr/bin/time -q -f '%e\t%U\t%S\t%M' -o "$run_dir/search.time" \
   --aux-path "$run_dir/facts.metta" \
   --aux-path "$root/src/fixed-depth.metta" \
   --aux-path "$root/src/fixed-depth-terms.metta" \
-  --aux-path "$root/src/fixed-depth-canonical.metta" \
+  --aux-path "$root/src/${modules[0]}.metta" \
   --aux-path "$root/src/fixed-depth-output.metta" \
-  --aux-path "$root/src/fixed-depth-support.metta" \
+  --aux-path "$root/src/${modules[1]}.metta" \
   --steps "$max_steps" --instrumentation 0 \
   >"$run_dir/run.log" 2>&1 || status=$?
 
@@ -109,6 +114,9 @@ if rg -q '(TRACE|ERROR) pure\] err |panicked at' "$run_dir/run.log"; then
 fi
 if rg -q '^\(exec ' "$run_dir/state.metta"; then
   fail "MM2 search incomplete (pending work; step limit $max_steps)"
+fi
+if rg -Fxq '(fixed-depth-error variable-limit)' "$run_dir/state.metta"; then
+  fail 'specialization requires more than 64 MM2 variables'
 fi
 if rg -q '^\(fixed-depth-error([ )])' "$run_dir/state.metta"; then
   fail 'MM2 rejected the input or configuration'
@@ -146,10 +154,16 @@ wall=$(awk -v start="$started_at" -v end="$EPOCHREALTIME" 'BEGIN { printf "%.3f"
   printf 'dataset\t%s\nsize\t%s\nminimum_support\t%s\ndepth\t%s\nallow_variable_predicates\t%s\n' \
     "$data" "$size" "$support" "$depth" "$allow_variable_predicates"
   printf 'timeout_seconds\t%s\nmax_steps\t%s\n' "$timeout_seconds" "$max_steps"
-  printf 'support_counter\thybrid\n'
-  printf 'single_clause_counter\thybrid\n'
-  printf 'factorized_minimum_facts\t128\nfactorized_minimum_component_clauses\t1\n'
-  printf 'support_clause_order\tconnected-minimum-support\n'
+  if (( size > 3 )); then
+    printf 'support_counter\tcount-factorized\nsingle_clause_counter\tcount-factorized\n'
+    printf 'factorized_minimum_facts\t0\nfactorized_minimum_component_clauses\t1\n'
+    printf 'support_clause_order\tconnected-minimum-support\n'
+  else
+    printf 'support_counter\thybrid\n'
+    printf 'single_clause_counter\thybrid\n'
+    printf 'factorized_minimum_facts\t128\nfactorized_minimum_component_clauses\t1\n'
+    printf 'support_clause_order\tconnected-minimum-support\n'
+  fi
   printf 'depth_budget_pruning\ttrue\ndepth_budget_tight_domains\ttrue\nwhole_clause_shape_cache\ttrue\n'
   printf 'input_facts\t%s\nconjunctions\t%s\nevaluated_states\t%s\nmaximum_depth_reached\t%s\n' \
     "$facts" "$conjunctions" "$states" "$reached"

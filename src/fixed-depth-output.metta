@@ -1,4 +1,5 @@
-;; Output eligibility for the fixed-K MM2 search (K = 1, 2, or 3).
+;; Shared output filters. For K >= 4 fixed-depth-wide supplies the clause
+;; vertices, connectivity decision and per-clause variable coverage.
 ;; Input: (fd-output-check ID INDEXED-CONJUNCTION SUPPORT K)
 ;; Invoke DEF fd-output-fn once after a batch of support-qualified candidates.
 ;; These rules only select outputs. They must never remove search states.
@@ -142,7 +143,7 @@
 
 ;; For each clause, all of its variables must occur in the other clauses
 ;; before it can be redundant. With K <= 2, distinct clauses cannot meet the
-;; frozen-variable redundancy condition, so this stage is only needed at K=3.
+;; frozen-variable redundancy condition. The rule below handles K=3.
 (DEF fdo-other-vars-fn
   (, (fdo $key eligible ($support 3))
      (fdo $key vars (0 $a))

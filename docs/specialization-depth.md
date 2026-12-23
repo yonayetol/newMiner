@@ -1,6 +1,6 @@
 # MM2 specialization depth and predicate settings
 
-Status: implemented as MeTTa rules executed by MM2/MORK, 2026-10-23.
+The fixed-depth miner runs as MeTTa rules in MM2/MORK.
 
 The required **`depth`** parameter limits how far the mining search specializes
 a conjunction. The program takes the original dataset and stops generating
@@ -212,8 +212,11 @@ conditions do not automatically prune a branch.
 When the remaining budget equals the lower bound, every remaining step must
 reduce the bound. The miner therefore skips ordinary value bindings and
 non-placeholder shape queries at those states. It still considers whole-slot
-shapes and variable identifications. This avoids building children that the
-same lower-bound check would immediately reject.
+shapes and variable identifications across different components. With
+K ≥ 4 and flat facts, tight searches expose independent whole slots before
+joining. Each such slot is interchangeable. Merging it into an argument
+would require an expression inside a fact when the slot is exposed, so no
+eligible match could survive. Nested inputs disable this shortcut.
 
 Reaching the ceiling completes the bounded search successfully. Breadth-first
 search can retain a large frontier, and a high depth can still explore many
@@ -228,29 +231,34 @@ fact may satisfy more than one clause. The minimum-support threshold uses that
 ordinary support. It never counts represented patterns, family memberships,
 or skipped descendants.
 
-Disconnected variable components are counted separately and their supports
-multiplied exactly. Connected component counts are cached within the run, and
-identical component requests share canonicalization work within each frontier.
-The current automatic counter heuristic uses `count-fast` for single clauses,
-datasets below 128 facts, and connected queries with fewer than two clauses
-having private variables. A private variable appears in just one clause.
-Other connected queries use `count-factorized`, which can aggregate the
-combinations of independently varying values. The 128-fact cutoff is a
-heuristic, not a measured optimum for every dataset; this planner does not
-estimate actual clause selectivity and can choose a slower backend for some
-queries. Either route computes the same exact support on the accepted ground
-input. No additional user parameter is required.
+For K ≤ 3 the counter switches from streaming to grouped counting at 128
+facts. For K ≥ 4 the MM2 rules compute graph reachability by repeatedly
+composing paths until no new pair appears. A component has one representative,
+the smallest encoded clause. This handles chains, cycles, and disconnected
+groups of any size. A graph with no isolated vertices can still be disconnected.
 
-Factorized counting remains the only sink in its execution, enabling MORK's
-grouped path, and emits zero explicitly. Streaming counts retain explicit zero
-initialization. Metrics identify the hybrid policy and its thresholds. Grouped
-counting avoids enumerating large joins but scans the atomspace, so its benefit
-depends on the query. Each normal run starts a fresh process with immutable
-`FACT` data; caches are not shared between datasets or reused after mutation.
+The larger path counts distinct single clauses first and skips components
+with an empty clause. In each uncached component, it takes the smallest
+support first and repeatedly chooses the cheapest remaining clause sharing a
+variable with the current join. Encoded clause order breaks ties. Execution
+order is separate from the cache key. Each component uses a single
+`count-factorized` sink. Caches last for one run with immutable facts.
 
-Canonicalization enumerates clause permutations, independently renumbers their
-variables, and selects the minimum encoded conjunction using MeTTa rules.
-It does not require the removed `canonical_indexed_conjunction` native helper.
+Only connected patterns can be emitted. Their counts must fit the MORK
+counter's native unsigned word. Disconnected counts serve only to test
+frequency before specialization. For K ≥ 4, partial products use i128 and
+saturate at the largest legal threshold (2^63 − 1), preserving every
+threshold comparison while allowing later zero factors to reset the result.
+Do not read a saturated internal product as an exact disconnected count.
+
+For up to three clauses, canonicalization compares all normalized permutations.
+For larger K, it extends the smallest normalized prefixes one clause at a
+time. Prefix and remainder are renamed together. Equal prefixes retain every
+distinct continuation because later clauses can distinguish shared variables.
+A larger prefix can never win lexicographically. Equivalent states coalesce in
+the atom space. This avoids generating a list of K! permutations up front,
+although highly symmetric cases can still require extensive branching.
+
 Specialization values and expression shapes come from actual clause matches
 in the input facts. Whole-clause slots reuse expression arities or concrete
 heads and argument counts discovered once from the dataset. They no longer
@@ -307,6 +315,12 @@ Load a data file whose entries are already wrapped as `(FACT ground-atom)`:
   --steps 10000000 --instrumentation 0
 ```
 
+For `INPUT MAX-SIZE` from 4 through 62, replace `fixed-depth-canonical.metta`
+and `fixed-depth-support.metta` above with
+[fixed-depth-wide-canonical.metta](../src/fixed-depth-wide-canonical.metta)
+and [fixed-depth-wide.metta](../src/fixed-depth-wide.metta), respectively.
+The public launcher selects the modules automatically.
+
 The full state includes `(fixed-depth-complete)` after successful search, or
 `(fixed-depth-error invalid-or-missing-input)` for invalid configuration. The
 MM2 entry point itself requires both `INPUT DEPTH` and
@@ -346,14 +360,47 @@ dataset, conjunction size, minimum support, and execution limits fixed. Record
 the mode alongside the measurements: a smaller output or a different depth
 alone does not establish equivalent mining work.
 
+## Larger conjunction checks on Soda-59
+
+These single runs used the release MORK executable, threshold 4, grounded
+predicates and the first possible output depth. Times include conversion.
+They are examples of this dataset's behavior, not general runtime estimates.
+
+| K | Depth | Evaluated states | Seconds | Shared subject support | Shared object support |
+|---:|---:|---:|---:|---:|---:|
+| 4 | 7 | 38 | 1.085 | 1,995 | 170,321 |
+| 5 | 9 | 100 | 4.462 | 6,929 | 2,876,099 |
+| 6 | 11 | 282 | 16.737 | 24,723 | 51,045,881 |
+
+Each run emitted two conjunctions. Because the subject and object sets
+are disjoint, each shared-subject star has support equal to the sum of the
+Kth powers of the subject frequencies. The same identity holds for object
+frequencies. Both checks matched the MM2 results for all three sizes.
+
+```bash
+work=$(mktemp -d)
+for k in 4 5 6; do
+  scripts/run-fixed-depth-mm2.sh ../Pattern-miner-mm2/data/ugly-sodaDrinker.metta \
+    "$k" 4 "$((2*k-1))" false "$work/soda-$k.metta"
+done
+```
+
 ## Scope and verification
 
-The current implementation supports K=1..3 and arbitrary source predicates and
+The MM2 launcher accepts K=1..62. MORK allows 63 elements in a query,
+one of which is the conjunction head. A root with 62 slots is tested at
+depth zero. This says nothing about the cost of reaching depth 123.
+The miner supports arbitrary source predicates and
 nested terms within the runtime's limits. Each input expression can contain at
 most 63 elements (including its head). Restored queries and specialization
 expressions support at most 64 distinct MM2 variables. Numeric parameters use
 signed 64-bit integers. These are implementation/runtime limits, not properties
 of the Ugly-59 dataset.
+
+Run `python3 scripts/test-fixed-depth-wide.py` for the new path. Tests include
+all 24 orderings of a four-cycle, a 12-slot symmetric case, two connected pairs
+that must remain separate, 21 eligible directed trees on a self-loop at K=4,
+and a K=5 conjunction with two assignments.
 
 Before removal of the temporary Python validation harnesses, the MM2 program
 passed 90 complete-output comparisons on raw facts against an independent

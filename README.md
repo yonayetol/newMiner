@@ -12,6 +12,22 @@ The required `allow-variable-predicates` switch controls expression creation:
 predicates observed in the data and fresh argument variables. This restriction
 applies during search, including nested expressions.
 
+The MM2 launcher accepts **1 to 62 clauses**. The smallest depth that can
+produce a connected output is `2*K - 1`. Start with 7 for four clauses or
+9 for five. These are lower bounds. Runtime depends heavily on the number
+of shapes and variable identifications. The upper size limit is a format
+limit, not a practical search target.
+
+Try a four-clause example from this directory. The single self-loop can
+satisfy multiple clauses in an assignment.
+
+```sh
+work=$(mktemp -d)
+printf '(R a a)\n' > "$work/edges.metta"
+scripts/run-fixed-depth-mm2.sh "$work/edges.metta" 4 1 7 false "$work/four.metta"
+wc -l "$work/four.metta"  # 21 eligible conjunctions
+```
+
 Run on the original Ugly-59 facts from this directory:
 
 ```sh
@@ -46,6 +62,9 @@ Search, specialization, support, and output selection execute in
 [src/fixed-depth-canonical.metta](src/fixed-depth-canonical.metta),
 [src/fixed-depth-support.metta](src/fixed-depth-support.metta), and
 [src/fixed-depth-output.metta](src/fixed-depth-output.metta).
+For K ≥ 4 the launcher replaces the small canonicalization and support
+modules with [fixed-depth-wide-canonical.metta](src/fixed-depth-wide-canonical.metta)
+and [fixed-depth-wide.metta](src/fixed-depth-wide.metta).
 The shell launcher validates parameters, uses MORK to wrap raw facts as data,
 and saves the exact `expanded-conjunct` rows emitted by those rules. It uses no
 Python mining or grouping stage. Input preparation, state, and logs are temporary
@@ -53,17 +72,18 @@ and are removed automatically, including after failure. An incomplete run does
 not publish either completed output file.
 
 The MM2 planner starts each connected join with the least frequent clause.
-For triples it chooses a second clause sharing a variable with the first,
-preferring lower support and then canonical order. This avoids multiplying
+It prefers clauses sharing variables with the growing join, breaking ties
+by encoded clause order on the larger path. This avoids multiplying
 independent endpoints before joining their connecting clause. A clause with
 zero matches rules out the join. A positive count below the threshold cannot
 rule it out because a match can have several extensions.
 
-The miner uses `count-fast` below 128 facts and `count-factorized` for larger
-datasets. Single-clause counts are cached across batches on immutable FACT
-input. A whole-clause wildcard reuses the dataset size. Execution order leaves
-canonical cache keys and variable sharing intact. Disjoint component counts
-are multiplied exactly. Whole-clause slots reuse
+Sizes 1–3 use `count-fast` below 128 facts and `count-factorized` for
+larger datasets. Sizes 4–62 use `count-factorized` per connected component.
+Execution order preserves cache keys and variable identities. Component
+counts are cached on immutable FACT input. Only connected patterns are
+published. See [support limits](docs/specialization-depth.md#support-and-format)
+for details on disconnected products. Whole-clause slots reuse
 data-derived expression shapes, and the search stops growing branches that lack
 enough remaining depth to become eligible outputs. These changes preserve the
 conjunctions and supports for each requested ceiling. Canonicalization runs in
@@ -71,6 +91,9 @@ MeTTa, so this entry point does not need the removed
 `canonical_indexed_conjunction` helper. The current MORK build must include
 both counters and the standard term helpers.
 
+Run `python3 scripts/test-fixed-depth-wide.py` for the larger sizes. It checks
+canonicalization against exhaustive ordering, both predicate modes, exact
+support, graph connectivity and the four- and five-clause searches.
 Run `bash scripts/test-fixed-depth-support.sh` to verify join plans, zero
 shortcuts, both counting routes and numeric comparisons. No Rust sorting
 helper is required. Run `python3 scripts/test-factorized-count.py` for

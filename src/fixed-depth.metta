@@ -2,8 +2,9 @@
 ;; Required inputs: (INPUT MAX-SIZE K), (INPUT MIN-SUPPORT N), (INPUT DEPTH D),
 ;; (INPUT ALLOW-VARIABLE-PREDICATES true|false).
 ;; Data: (FACT ground-atom). Start with (run-fixed-depth) and fixed-depth-fn.
-;; Load fixed-depth-terms, fixed-depth-canonical, fixed-depth-support and
-;; fixed-depth-output alongside it.
+;; Load fixed-depth-terms and fixed-depth-output. For K <= 3 also load
+;; fixed-depth-canonical and fixed-depth-support. For larger sizes use
+;; fixed-depth-wide-canonical and fixed-depth-wide instead.
 ;; All search, support, specialization and stopping decisions execute as MM2 rules.
 
 (fd-root 1 ((var 0)))
