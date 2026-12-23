@@ -82,6 +82,16 @@ After updating MORK or its helpers, check the current miner with
 `scripts/test-fixed-depth-predicates.sh`, `scripts/test-fixed-depth-generation.sh`,
 and `scripts/test-fixed-depth-budget.sh`.
 
+For updated MORK, also run `bash scripts/test-mork-compatibility.sh`. Set
+`MORK_BIN` explicitly to the freshly built executable; pulling MORK source does
+not replace the executable. The [December compatibility report](docs/mork-compatibility-2026-12-11.md)
+records the required helper integration, correctness checks, and comparisons
+against the preserved old executable.
+
+The [larger-data benchmark](docs/large-depth-benchmark-2026-12-11.md) measures
+depths 8–9 on Soda-59 and deeper size-3 searches on the 10k and 100k fixtures.
+It records completed runtimes separately from three-minute search timeouts.
+
 The [current performance report](docs/newminer-performance-2026-10-24.md)
 records the support and search optimizations, output comparisons, and measured
 59-fact and 10k runs.
