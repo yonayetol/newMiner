@@ -236,6 +236,10 @@
       (O (pure (fd-support $d $p $n) $n
            (i128_to_string (product_i128
              (i128_from_string $a) (i128_from_string $b) (i128_from_string $c)))))))
+    ;; Share the component test with the miner before clearing scratch.
+    (+ (exec (fd c090 export-connectivity)
+      (, (fd-level $d) (fds-components ($d $p) 1))
+      (O (+ (fd-connected $d $p)))))
     (+ (exec (fd c091 support-drop-input)
       (, (fds-input $id $p)) (O (- (fds-input $id $p)))))
     (+ (exec (fd c091 support-drop-components)

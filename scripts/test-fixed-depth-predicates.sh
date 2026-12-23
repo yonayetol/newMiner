@@ -178,6 +178,19 @@ METTA
 check_search_states grounded-nested "$fixture" 1 1 2 false
 check_search_states pair-joined "$pair_fixture" 2 1 3 false
 
+# Real nested invalid inputs exercise the fused validation call.
+printf '%s\n' '(R (X (var 0)))' > "$test_dir/reserved.metta"
+printf '%s\n' '(R (X $a $a))' > "$test_dir/native.metta"
+for invalid in reserved native; do
+  if TMPDIR="$test_dir/tmp" "$runner" "$test_dir/$invalid.metta" 1 1 1 false \
+      "$test_dir/failures/$invalid.metta" >"$test_dir/$invalid.log" 2>&1; then
+    fail "runner accepted $invalid variable in input"
+  fi
+  rg -Fq 'MM2 rejected the input or configuration' "$test_dir/$invalid.log" \
+    || fail "unexpected failure for $invalid input"
+  expect_clean_temp
+done
+
 # Reject missing/invalid flags before publishing either result file.
 if "$runner" "$fixture" 1 1 1 "$test_dir/missing.metta" >"$test_dir/missing.log" 2>&1; then
   fail 'runner accepted a missing predicate flag'

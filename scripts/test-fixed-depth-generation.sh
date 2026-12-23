@@ -44,7 +44,7 @@ run_mm2() {
     cat "$scratch/$name.log" >&2
     fail "$name evaluation failed"
   fi
-  if rg -q '^\((exec |fixed-depth-error[ )])' "$scratch/$name.state.metta"; then
+  if rg -q '^\((exec |fixed-depth-error[ )]|fd-(isolated|connected|have-growth|have-outputs|next-level|data-signature)[ )])' "$scratch/$name.state.metta"; then
     fail "$name left pending work or an input error"
   fi
 }
@@ -74,6 +74,22 @@ compare_baseline() {
       fail "$name introduced a state or shorter depth absent from the baseline"
     }
 }
+
+run_mm2 current bridges "$root/tests/fixed-depth-bridge-pairs.metta"
+cat > "$scratch/expected-bridges" <<'EOF'
+(bridge ((R (var 0) (var 1)) (S (var 1)) (T (var 2))) 0 2)
+(bridge ((R (var 0) (var 1)) (S (var 1)) (T (var 2))) 1 2)
+(bridge ((U (var 0)) (V (var 1)) (W (var 1) (var 2))) 0 1)
+(bridge ((U (var 0)) (V (var 1)) (W (var 1) (var 2))) 0 2)
+(bridge ((X (var 0) (var 1)) (Y (var 2)) (Z (var 3))) 0 2)
+(bridge ((X (var 0) (var 1)) (Y (var 2)) (Z (var 3))) 0 3)
+(bridge ((X (var 0) (var 1)) (Y (var 2)) (Z (var 3))) 1 2)
+(bridge ((X (var 0) (var 1)) (Y (var 2)) (Z (var 3))) 1 3)
+(bridge ((X (var 0) (var 1)) (Y (var 2)) (Z (var 3))) 2 3)
+EOF
+awk '/^\(bridge /' "$scratch/bridges.state.metta" | sort > "$scratch/actual-bridges"
+diff -u "$scratch/expected-bridges" "$scratch/actual-bridges"
+echo 'PASS tight generation only joins separate components'
 
 for allow in false true; do
   config=$scratch/generation-$allow.metta

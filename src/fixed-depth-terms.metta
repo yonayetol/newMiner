@@ -17,15 +17,12 @@
 (DEF fd-validate-input-fn
   (,)
   (O
-    (+ (exec (fd a012 input-index)
+    ;; Only the variable list is needed. Avoid copying every indexed fact
+    ;; into the atom space and removing it on the next pass.
+    (+ (exec (fd a012 input-variables)
       (, (FACT $fact))
-      (O (pure (fdi-indexed $indexed) $indexed
-           (vars_to_indices (' $fact))))))
-    (+ (exec (fd a013 input-variables)
-      (, (fdi-indexed $indexed))
-      (O (- (fdi-indexed $indexed))
-         (pure (fdi-variables $variables) $variables
-           (indexed_vars_in_expr (' $indexed))))))
+      (O (pure (fdi-variables $variables) $variables
+           (indexed_vars_in_expr (vars_to_indices (' $fact)))))))
     (+ (exec (fd a014 input-ground)
       (, (fdi-variables ()))
       (O (- (fdi-variables ())))))

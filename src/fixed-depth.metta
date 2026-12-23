@@ -61,13 +61,15 @@
     (+ (exec (fd a043 ground-empty)
       (, (fd-predicate-mode false) (fd-data-type () 1))
       (O (- (fd-data-type () 1)))))
+    ;; Project to distinct (head arity) pairs before computing argument
+    ;; counts. A compound predicate stays intact as the first list item.
     (+ (exec (fd a044 ground-shapes)
       (, (fd-predicate-mode false) (fd-data-type $fact 1))
-      (O (pure (fd-data-head $fact $head) $head (car-atom (' $fact)))
-         (pure (fd-data-size $fact $arity) $arity (size-atom (' $fact))))))
+      (O (pure (fd-data-signature $sig) $sig
+           (cons (car-atom (' $fact)) (cons (size-atom (' $fact)) (' ())))))))
     (+ (exec (fd a045 ground-options)
-      (, (fd-data-head $fact $head) (fd-data-size $fact $arity))
-      (O (- (fd-data-head $fact $head)) (- (fd-data-size $fact $arity))
+      (, (fd-data-signature ($head $arity)))
+      (O (- (fd-data-signature ($head $arity)))
          (pure (fd-data-ground-shape $head $args) $args
            (i64_to_string (sub_i64
              (i64_from_string $arity) (i64_from_string 1)))))))
@@ -81,9 +83,7 @@
 ;; within the ceiling, including that output's shortest specialization path.
 (DEF fd-round-fn
   (, (fd-level $depth)
-     (DEF fd-count-fn $cp $ct)
-     (DEF fd-output-fn $op $ot)
-     (DEF fd-generate-fn $gp $gt))
+     (DEF fd-count-fn $cp $ct))
   (O
     (+ (exec (fd c010 drop-seen)
       (, (fd-work $d $p) (fd-seen $old $p))
@@ -99,11 +99,23 @@
            (ge_i128 (i128_from_string $n) (i128_from_string $threshold))))))
     (+ (exec (fd c110 accept)
       (, (fd-frequent $d $p $n true) (fd-config $k $threshold $cap))
-      (O (+ (fd-output-check ($d $p) $p $n $k))
-         (pure (fd-can-grow $d $p $go) $go
+      (O (pure (fd-can-grow $d $p $go) $go
            (lt_i64 (i64_from_string $d) (i64_from_string $cap))))))
-    (+ (exec (fd o000 outputs) $op $ot))
-    (+ (exec (fd s000 specialize) $gp $gt))
+    ;; Disconnected candidates can still grow, but cannot be published.
+    ;; Install output and generation workers only for nonempty batches.
+    (+ (exec (fd c111 output-candidates)
+      (, (fd-connected $d $p) (fd-frequent $d $p $n true) (fd-config $k $threshold $cap))
+      (O (+ (fd-output-check ($d $p) $p $n $k)) (+ (fd-have-outputs)))))
+    (+ (exec (fd c112 drop-connectivity)
+      (, (fd-connected $d $p)) (O (- (fd-connected $d $p)))))
+    (+ (exec (fd c113 growth-candidates)
+      (, (fd-can-grow $d $p true)) (O (+ (fd-have-growth)))))
+    (+ (exec (fd c114 prepare-outputs)
+      (, (fd-have-outputs) (DEF fd-output-fn $op $ot))
+      (O (- (fd-have-outputs)) (+ (exec (fd o000 outputs) $op $ot)))))
+    (+ (exec (fd c114 prepare-growth)
+      (, (fd-have-growth) (DEF fd-generate-fn $gp $gt))
+      (O (- (fd-have-growth)) (+ (exec (fd s000 specialize) $gp $gt)))))
     (+ (exec (fd x000 cleanup)
       (, (fd-work $depth $p))
       (O (- (fd-work $depth $p)))))
@@ -117,9 +129,13 @@
       (, (fd-level $d))
       (O (- (fd-level $d))
          (+ (fd-finish-pending))
+         ;; Resolve the large round definition once per depth.
+         (+ (exec (fd z005 next-depth)
+           (, (fd-work $next $candidate))
+           (O (+ (fd-next-level $next)))))
          (+ (exec (fd z010 continue)
-           (, (fd-work $next $candidate) (DEF fd-round-fn $rp $rt))
-           (O (- (fd-finish-pending))
+           (, (fd-next-level $next) (DEF fd-round-fn $rp $rt))
+           (O (- (fd-next-level $next)) (- (fd-finish-pending))
               (+ (fd-level $next))
               (+ (exec (fd b000 round) $rp $rt)))))
          (+ (exec (fd z020 complete)
@@ -252,20 +268,32 @@
       (, (fd-can-grow $d $candidate true))
       (O (+ (fd-grow $d $candidate)))))
     (+ (exec (fd s015 budget) $budget-p $budget-t))
+    ;; With at most three clauses every pair of distinct components
+    ;; includes a singleton. Mark those clauses before dropping the graph.
+    (+ (exec (fd s043 singleton-candidates)
+      (, (fd-tight $d $p) (fdgb $d $p clause ($i $clause)))
+      (O (+ (fdgb $d $p isolated $i)))))
+    (+ (exec (fd s044 remove-linked)
+      (, (fdgb $d $p edge ($i $j 1)))
+      (O (- (fdgb $d $p isolated $i)) (- (fdgb $d $p isolated $j)))))
+    (+ (exec (fd s045 singleton-components)
+      (, (fdgb $d $p isolated $i) (fdgb $d $p clause ($i $clause)))
+      (O (+ (fd-isolated $d $p $clause)))))
+    ;; Reuse the budget graph before its s090 cleanup. Its clause index
+    ;; links each clause to the variables already extracted at s021.
+    (+ (exec (fd s050 reuse-clause-vars)
+      (, (fd-grow $d $p) (fdgb $d $p clause ($i $c)) (fdgb $d $p vars ($i $vs)))
+      (O (+ (fd-clause-vars $d $p $c $vs)))))
     (+ (exec (fd s100 variables)
       (, (fd-grow $cd $p))
       (O (pure (fd-variable-list $cd $p $vars) $vars
-           (indexed_vars_in_expr (' $p)))
-         (+ (fd-clause-list $cd $p $p)))))
+           (indexed_vars_in_expr (' $p))))))
     (+ (exec (fd s110 variable-count)
       (, (fd-variable-list $cd $p $vars))
       (O (pure (fd-fresh $cd $p $fresh) $fresh (size-atom (' $vars))))))
     (+ (exec (fd s120 unpack-vars)
       (, (DEF fd-unpack-vars-fn $p $t))
       (O (+ (exec (fd s125 unpack-vars) $p $t)))))
-    (+ (exec (fd s150 unpack-clauses)
-      (, (DEF fd-unpack-clauses-fn $p $t))
-      (O (+ (exec (fd s155 unpack-clauses) $p $t)))))
     ;; Derive domains from actual matches of clauses containing each variable.
     ;; Converting clause and selected marker together preserves native identity.
     ;; Taking the union across clauses is a safe superset of the joint domain;
@@ -274,6 +302,22 @@
       (, (fd-variable $cd $p $v) (fd-clause-vars $cd $p $clause $vars))
       (O (pure (fd-occurrence $cd $p $v $clause $shared) $shared
            (intersection-atom (' (((var $v)) $vars)))))))
+    ;; At a tight depth, identifying variables must connect two components.
+    ;; Exactly one endpoint occurs in an isolated clause. Orient both ways
+    ;; so the same numeric tie breaker works as in the unrestricted path.
+    (+ (exec (fd s171 bridge-pairs)
+      (, (fd-isolated $cd $p $clause)
+         (fd-occurrence $cd $p $v $clause ((var $v)))
+         (fd-occurrence $cd $p $w $clause ()))
+      (O (pure (fd-pair $cd $p $v $w $less) $less
+           (lt_i64 (i64_from_string $v) (i64_from_string $w)))
+         (pure (fd-pair $cd $p $w $v $less) $less
+           (lt_i64 (i64_from_string $w) (i64_from_string $v))))))
+    (+ (exec (fd s172 drop-isolated)
+      (, (fd-isolated $cd $p $clause)) (O (- (fd-isolated $cd $p $clause)))))
+    (+ (exec (fd s172 skip-unrestricted-pairs)
+      (, (fd-tight $cd $p) (fd-variable $cd $p $v))
+      (O (- (fd-variable $cd $p $v)))))
     (+ (exec (fd s172 whole-clause-shapes)
       (, (fd-occurrence $cd $p $v (var $v) ((var $v))))
       (O (- (fd-occurrence $cd $p $v (var $v) ((var $v))))
@@ -380,23 +424,31 @@
     (+ (exec (fd u010 shape-terms)
       (, (DEF fd-terms-fn $p $t))
       (O (+ (exec (fd s510 terms) $p $t)))))
+    ;; Equality is invariant under permutation and consistent renaming.
+    ;; Reject duplicate clauses before generating canonical permutations.
+    (+ (exec (fd u090 reject-duplicate-pair)
+      (, (fd-replaced $id ($a $a))) (O (- (fd-replaced $id ($a $a))))))
+    (+ (exec (fd u090 reject-duplicate-triple-ab)
+      (, (fd-replaced $id ($a $a $b))) (O (- (fd-replaced $id ($a $a $b))))))
+    (+ (exec (fd u090 reject-duplicate-triple-ac)
+      (, (fd-replaced $id ($a $b $a))) (O (- (fd-replaced $id ($a $b $a))))))
+    (+ (exec (fd u090 reject-duplicate-triple-bc)
+      (, (fd-replaced $id ($a $b $b))) (O (- (fd-replaced $id ($a $b $b))))))
     (+ (exec (fd u100 a010)
       (, (fd-replaced ($cd $p $v $value) $child))
       (O (- (fd-replaced ($cd $p $v $value) $child))
          (+ (fd-canonicalize (child $cd $child) $child)))))
     (+ (exec (fd u100 a020) $canonical-p $canonical-t))
+    ;; Specialization returns indices in first-occurrence order. The
+    ;; identity permutation already has its normalized representation.
+    (+ (exec (fd u100 c025)
+      (, (fdc-order (child $cd $child) 0 $child))
+      (O (- (fdc-order (child $cd $child) 0 $child))
+         (+ (fdc-normalized (child $cd $child) 0 $child)))))
     (+ (exec (fd u100 z000)
       (, (fd-canonical (child $cd $child) $canonical))
       (O (- (fd-canonical (child $cd $child) $canonical))
          (+ (fd-child $cd $canonical)))))
-    (+ (exec (fd u110 reject-duplicate-pair)
-      (, (fd-child $cd ($a $a))) (O (- (fd-child $cd ($a $a))))))
-    (+ (exec (fd u110 reject-duplicate-triple-ab)
-      (, (fd-child $cd ($a $a $b))) (O (- (fd-child $cd ($a $a $b))))))
-    (+ (exec (fd u110 reject-duplicate-triple-ac)
-      (, (fd-child $cd ($a $b $a))) (O (- (fd-child $cd ($a $b $a))))))
-    (+ (exec (fd u110 reject-duplicate-triple-bc)
-      (, (fd-child $cd ($a $b $b))) (O (- (fd-child $cd ($a $b $b))))))
     (+ (exec (fd u120 schedule-children)
       (, (fd-child $cd $child))
       (O (- (fd-child $cd $child))
@@ -442,19 +494,3 @@
     (+ (exec (fd s129 vars-record)
       (, (fd-variable-head $cd $cp (var $v)))
       (O (- (fd-variable-head $cd $cp (var $v))) (+ (fd-variable $cd $cp $v)))))))
-
-(DEF fd-unpack-clauses-fn
-  (, (fd-clause-list $d $p $clauses))
-  (O
-    (+ (exec (fd s156 clauses-empty)
-      (, (fd-clause-list $cd $cp ())) (O (- (fd-clause-list $cd $cp ())))))
-    (+ (exec (fd s157 clauses-split)
-      (, (fd-clause-list $cd $cp $cs) (DEF fd-unpack-clauses-fn $a $b))
-      (O (- (fd-clause-list $cd $cp $cs))
-         (pure (fd-clause-head $cd $cp $c) $c (car-atom (' $cs)))
-         (pure (fd-clause-list $cd $cp $rest) $rest (cdr-atom (' $cs)))
-         (+ (exec (fd s155 clauses-again) $a $b)))))
-    (+ (exec (fd s159 clauses-record)
-      (, (fd-clause-head $cd $cp $c))
-      (O (- (fd-clause-head $cd $cp $c))
-         (pure (fd-clause-vars $cd $cp $c $vs) $vs (indexed_vars_in_expr (' $c))))))))
