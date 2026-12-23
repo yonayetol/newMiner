@@ -52,20 +52,15 @@
     (+ (exec (fd $stage c050)
       (, (fdc-size $id 2)
          (fdc-normalized $id 0 $a) (fdc-normalized $id 1 $b))
-      (O (pure (fdc-sorted $id $sorted) $sorted
-           (sort-atom (' ($a $b)))))))
+      (O (pure (fd-canonical $id $canonical) $canonical
+           (car-atom (sort-atom (' ($a $b))))))))
     (+ (exec (fd $stage c050)
       (, (fdc-size $id 3)
          (fdc-normalized $id 0 $a) (fdc-normalized $id 1 $b)
          (fdc-normalized $id 2 $c) (fdc-normalized $id 3 $d)
          (fdc-normalized $id 4 $e) (fdc-normalized $id 5 $f))
-      (O (pure (fdc-sorted $id $sorted) $sorted
-           (sort-atom (' ($a $b $c $d $e $f)))))))
-    (+ (exec (fd $stage c060)
-      (, (fdc-sorted $id $sorted))
-      (O (- (fdc-sorted $id $sorted))
-         (pure (fd-canonical $id $canonical) $canonical
-           (car-atom (' $sorted))))))
+      (O (pure (fd-canonical $id $canonical) $canonical
+           (car-atom (sort-atom (' ($a $b $c $d $e $f))))))))
     (+ (exec (fd $stage c090)
       (, (fdc-normalized $id $slot $normalized))
       (O (- (fdc-normalized $id $slot $normalized)))))

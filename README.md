@@ -52,16 +52,30 @@ Python mining or grouping stage. Input preparation, state, and logs are temporar
 and are removed automatically, including after failure. An incomplete run does
 not publish either completed output file.
 
-Support counting chooses between `count-fast` and `count-factorized` using
-dataset size and independent variables in the component's clauses. Small or
-less branching queries use streaming; broader joins can use factorization.
-Disconnected component counts are multiplied exactly. Whole-clause slots reuse
+The MM2 planner starts each connected join with the least frequent clause.
+For triples it chooses a second clause sharing a variable with the first,
+preferring lower support and then canonical order. This avoids multiplying
+independent endpoints before joining their connecting clause. A clause with
+zero matches rules out the join. A positive count below the threshold cannot
+rule it out because a match can have several extensions.
+
+The miner uses `count-fast` below 128 facts and `count-factorized` for larger
+datasets. Single-clause counts are cached across batches on immutable FACT
+input. A whole-clause wildcard reuses the dataset size. Execution order leaves
+canonical cache keys and variable sharing intact. Disjoint component counts
+are multiplied exactly. Whole-clause slots reuse
 data-derived expression shapes, and the search stops growing branches that lack
 enough remaining depth to become eligible outputs. These changes preserve the
 conjunctions and supports for each requested ceiling. Canonicalization runs in
 MeTTa, so this entry point does not need the removed
 `canonical_indexed_conjunction` helper. The current MORK build must include
 both counters and the standard term helpers.
+
+Run `bash scripts/test-fixed-depth-support.sh` to verify join plans, zero
+shortcuts, both counting routes and numeric comparisons. No Rust sorting
+helper is required. Run `python3 scripts/test-factorized-count.py` for
+independent ground-count and stored-variable fallback checks. See the
+[MM2 join benchmarks](docs/mm2-join-order-2026-12-23.md) for timings and limits.
 
 After updating MORK or its helpers, check the current miner with
 `scripts/test-fixed-depth-canonical.sh`, `scripts/test-fixed-depth-support.sh`,

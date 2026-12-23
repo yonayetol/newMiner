@@ -130,9 +130,10 @@ IFS=$'\t' read -r conjunctions states reached facts < "$run_dir/counts.tsv"
 # MORK reports actual executed rules, distinct from specialization depth and
 # the configured step ceiling. Never substitute that ceiling for a measurement.
 awk '
-  /^executing [0-9]+ steps took [0-9]+ ms \(unifications [0-9]+, writes [0-9]+, transitions [0-9]+\)$/ {
+  /^executing [0-9]+ steps took [0-9]+ ms \(unifications [0-9]+, writes [0-9]+, transitions [0-9]+(, max unify [0-9]+)?\)$/ {
     gsub(/[(),]/, "")
     printf "execution_steps\t%s\nexecution_seconds\t%.3f\nunifications\t%s\nwrites\t%s\ntransitions\t%s\n", $2, $5 / 1000, $8, $10, $12
+    if (NF == 15) printf "max_unify_iterations\t%s\n", $15
     found++
   }
   END { if (found != 1) exit 1 }
@@ -146,8 +147,9 @@ wall=$(awk -v start="$started_at" -v end="$EPOCHREALTIME" 'BEGIN { printf "%.3f"
     "$data" "$size" "$support" "$depth" "$allow_variable_predicates"
   printf 'timeout_seconds\t%s\nmax_steps\t%s\n' "$timeout_seconds" "$max_steps"
   printf 'support_counter\thybrid\n'
-  printf 'single_clause_counter\tcount-fast\n'
-  printf 'factorized_minimum_facts\t128\nfactorized_minimum_private_clauses\t2\n'
+  printf 'single_clause_counter\thybrid\n'
+  printf 'factorized_minimum_facts\t128\nfactorized_minimum_component_clauses\t1\n'
+  printf 'support_clause_order\tconnected-minimum-support\n'
   printf 'depth_budget_pruning\ttrue\ndepth_budget_tight_domains\ttrue\nwhole_clause_shape_cache\ttrue\n'
   printf 'input_facts\t%s\nconjunctions\t%s\nevaluated_states\t%s\nmaximum_depth_reached\t%s\n' \
     "$facts" "$conjunctions" "$states" "$reached"

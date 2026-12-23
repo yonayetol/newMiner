@@ -39,7 +39,7 @@ run_fixture() {
     diff -u "$test_dir/expected.metta" "$test_dir/actual.metta" >&2 || true
     fail "$name exact support results differ"
   fi
-  if rg -q '^\((exec|fd-canonicalize|fd-canonical|fdc-[^ ]+|fds-(input|components|component|vars|overlap|edge|canonical|need|query|stream-query|count|stream|factorized|plan|measure-facts))[ )]' "$state"; then
+  if rg -q '^\((exec|fd-canonicalize|fd-canonical|fdc-[^ ]+|fds-(input|components|component|vars|overlap|edge|canonical|need|query|stream-query|count|stream|factorized|empty-input|plan|unmatched|ranked|first|second|common|compare|before|ordered|clause-need|clause-query|measure-facts))[ )]' "$state"; then
     fail "$name left unfinished work or scratch records"
   fi
 }
@@ -84,12 +84,51 @@ for count in 0 1690000 2197000000; do
   rg -Fq "count-factorized finish: result=Some($count)" "$log" \
     || fail "grouped query path was not observed for support $count"
 done
-[[ $(rg -c '^count-factorized finish: result=' "$log") == 4 ]] \
-  || fail 'unexpected grouped-query count: selective queries or cycle used wrong route'
-if rg -Fq 'count-factorized finish: result=Some(1300)' "$log"; then
-  fail 'single or selective connected query used grouped counting'
-fi
+# All distinct non-wildcard clauses plus seven joins. Missing has zero
+# support, so the eighth connected join must never reach the counter.
+singles=$(awk '/^\(fds-clause-support / && !/^\(fds-clause-support \(var / {n++} END {print n}' "$state")
+[[ $(rg -c '^count-factorized finish: result=' "$log") == $((singles + 7)) ]] \
+  || fail 'unexpected grouped-query count: connected queries used wrong route'
+rg -Fq 'count-factorized finish: result=Some(1300)' "$log" \
+  || fail 'zero/one-private-clause query did not use grouped counting'
 rg -Fxq '(fds-cache ((R (var 0) (var 1)) (Missing (var 0) (var 2))) 0)' "$state" \
   || fail 'factorized zero was not cached'
 
-printf 'PASS MM2 support: 20 exact counts, adaptive routes, large products, zeros, and cleanup\n'
+run_fixture join-order "$root/tests/fixed-depth-join-order.metta"
+python3 "$root/scripts/check-support-order.py" "$state"
+
+# Force the same semantic/ordering cases through the large-data route without
+# changing FACT matches. This isolates the routing decision from the data.
+sed 's/(i128_from_string 128)/(i128_from_string 1)/' \
+  "$root/src/fixed-depth-support.metta" > "$test_dir/large-route-support.metta"
+MM2_FACTORIZED_TRACE=1 RUST_LOG=error timeout 30 "$mork_bin" run \
+  "$root/tests/fixed-depth-join-order.metta" "$test_dir/large-order-state.metta" \
+  --aux-path "$test_dir/large-route-support.metta" \
+  --aux-path "$root/src/fixed-depth-canonical.metta" \
+  --steps 100000 --instrumentation 0 > "$test_dir/large-order.log" 2>&1
+awk '/^\(fd-support /' "$test_dir/large-order-state.metta" | sort > "$test_dir/actual.metta"
+cmp "$test_dir/expected.metta" "$test_dir/actual.metta"
+python3 "$root/scripts/check-support-order.py" "$test_dir/large-order-state.metta"
+
+# Test the planner itself with supports beyond exact double precision.
+# These synthetic counts need no matching FACT data.
+cat > "$test_dir/numeric.metta" <<'METTA'
+(fds-clause-support (A (var 0)) 9007199254740993)
+(fds-clause-support (B (var 0)) 9007199254740992)
+(fds-clause-support (C (var 0)) 10)
+(fds-clause-support (D (var 0)) 2)
+(fds-need ((A (var 0)) (B (var 0))))
+(fds-need ((C (var 0)) (D (var 0))))
+(exec (fd c001 numeric)
+  (, (DEF fds-plan-fn $p $t))
+  (O (+ (exec (fd c043 b055) $p $t))))
+METTA
+timeout 30 "$mork_bin" run "$test_dir/numeric.metta" "$test_dir/numeric-state.metta" \
+  --aux-path "$root/src/fixed-depth-support.metta" --steps 1000 --instrumentation 0
+for pair in 'A B' 'C D'; do
+  read -r a b <<< "$pair"
+  rg -Fxq "(fds-ordered (($a (var 0)) ($b (var 0))) (($b (var 0)) ($a (var 0))))" \
+    "$test_dir/numeric-state.metta" || fail "numeric ordering failed for $pair"
+done
+
+printf 'PASS MM2 support: exact counts, support ordering, adaptive routes, large products, zeros, and cleanup\n'

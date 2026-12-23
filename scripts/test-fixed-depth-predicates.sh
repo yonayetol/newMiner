@@ -40,7 +40,10 @@ expect_metrics() {
   ' "$metrics" || fail "invalid resource measurements: $metrics"
   expect_row "$metrics" $'status\tcomplete'
   expect_row "$metrics" $'support_counter\thybrid'
-  expect_row "$metrics" $'single_clause_counter\tcount-fast'
+  expect_row "$metrics" $'single_clause_counter\thybrid'
+  expect_row "$metrics" $'factorized_minimum_facts\t128'
+  expect_row "$metrics" $'factorized_minimum_component_clauses\t1'
+  expect_row "$metrics" $'support_clause_order\tconnected-minimum-support'
   expect_row "$metrics" "$(printf 'dataset\t%s' "$data")"
   expect_row "$metrics" "$(printf 'size\t%s' "$size")"
   expect_row "$metrics" "$(printf 'minimum_support\t%s' "$support")"

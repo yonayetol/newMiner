@@ -1,27 +1,33 @@
 ;; Exact support for fixed-K MM2 states. Disjoint variable components have
-;; independent fact assignments, so their supports multiply. Only connected
-;; multi-clause components may reach count-factorized; other queries use the
-;; indexed streaming count-fast path. Canonical component counts are cached.
-;; The cheap routing heuristic streams datasets below 128 facts and components
-;; with fewer than two clauses having private variables. Other connected
-;; components use grouped counting. This changes cost, never support semantics.
+;; independent fact assignments, so their supports multiply. Component counts
+;; use canonical keys. Below 128 facts use streaming, otherwise use grouped
+;; counting. Whole-clause wildcards reuse the exact FACT count.
+;; Connected joins start with the smallest support and prefer connected
+;; clauses, with stable ties.
+;; This changes cost, never support semantics or canonical cache keys.
 ;; Input fd-work DEPTH PATTERN; output fd-support DEPTH PATTERN COUNT.
 ;; Schedule fd-count-fn at c030, before the ordinary c100 support gate.
 
 (fds-measure-facts)
 
 (DEF fd-count-fn
-  (, ((fd-canonical-batch c040) $canonical-p $canonical-t))
+  (, (DEF fds-plan-fn $plan-p $plan-t)
+     ((fd-canonical-batch c040) $canonical-p $canonical-t))
   (O
     ;; FACT data is immutable during mining. Measure its size only once.
     (+ (exec (fd c030 a010)
       (, (fds-measure-facts))
       (O (- (fds-measure-facts))
-         (+ (fds-total-facts 0))
+         (+ (fds-empty-input))
          (+ (exec (fd c030 a020)
            (, (FACT $fact))
-           (O (count-fast (fds-total-facts $count) $count)
-              (- (fds-total-facts 0)))))
+           (O (count-fast (fds-total-facts $count) $count))))
+         (+ (exec (fd c030 a021)
+           (, (fds-total-facts $n))
+           (O (- (fds-empty-input)))))
+         (+ (exec (fd c030 a022)
+           (, (fds-empty-input))
+           (O (- (fds-empty-input)) (+ (fds-total-facts 0)))))
          (+ (exec (fd c030 a030)
            (, (fds-total-facts $count))
            (O (pure (fds-large-data $large) $large
@@ -43,9 +49,18 @@
       (O (pure (fds-vars $id 1 $vs) $vs (indexed_vars_in_expr (' $a)))
          (pure (fds-vars $id 2 $vs) $vs (indexed_vars_in_expr (' $b)))
          (pure (fds-vars $id 3 $vs) $vs (indexed_vars_in_expr (' $c))))))
+    ;; Only unordered pairs can affect connectivity.
     (+ (exec (fd c032 support-edges)
-      (, (fds-vars $id $i $left) (fds-vars $id $j $right))
-      (O (pure (fds-overlap $id $i $j $shared) $shared
+      (, (fds-vars $id 1 $left) (fds-vars $id 2 $right))
+      (O (pure (fds-overlap $id 1 2 $shared) $shared
+           (intersection-atom (' ($left $right)))))))
+    (+ (exec (fd c032 support-edges)
+      (, (fds-vars $id 1 $left) (fds-vars $id 3 $right))
+      (O (pure (fds-overlap $id 1 3 $shared) $shared
+           (intersection-atom (' ($left $right)))))))
+    (+ (exec (fd c032 support-edges)
+      (, (fds-vars $id 2 $left) (fds-vars $id 3 $right))
+      (O (pure (fds-overlap $id 2 3 $shared) $shared
            (intersection-atom (' ($left $right)))))))
     (+ (exec (fd c033 support-disjoint)
       (, (fds-overlap $id $i $j ()))
@@ -96,6 +111,12 @@
     (+ (exec (fd c035 triple-connected-c)
       (, (fds-input $id ($a $b $c)) (fds-edge $id 1 3 true) (fds-edge $id 2 3 true))
       (O (+ (fds-components $id 1)) (+ (fds-component $id 1 ($a $b $c))))))
+    ;; The miner already canonicalized the whole frontier. Subcomponents
+    ;; and standalone support requests still need independent normalization.
+    (+ (exec (fd c039 reuse-frontier)
+      (, (fd-config $k $min $max) (fds-component ($d $p) 1 $p))
+      (O (- (fds-component ($d $p) 1 $p))
+         (+ (fds-canonical ($d $p) 1 $p)))))
     (+ (exec (fd c040 a010)
       (, (fds-component $id $slot $pattern))
       (O (+ (fd-canonicalize (support $pattern) $pattern)))))
@@ -114,65 +135,77 @@
     (+ (exec (fd c042 support-cached)
       (, (fds-need $key) (fds-cache $key $count))
       (O (- (fds-need $key)))))
-    ;; Plan only uncached components. A private variable occurs in this clause
-    ;; and no other clause. Two independently branching clauses are needed
-    ;; before this heuristic pays for the factorized counter's full-space scan.
-    (+ (exec (fd c043 a010)
-      (, (fds-need $key))
-      (O (+ (fds-stream $key)))))
-    (+ (exec (fd c043 a010)
-      (, (fds-large-data true) (fds-need ($a $b)))
-      (O (pure (fds-plan ($a $b) vars (1 $vs)) $vs (indexed_vars_in_expr (' $a)))
-         (pure (fds-plan ($a $b) vars (2 $vs)) $vs (indexed_vars_in_expr (' $b))))))
-    (+ (exec (fd c043 a010)
-      (, (fds-large-data true) (fds-need ($a $b $c)))
-      (O (pure (fds-plan ($a $b $c) vars (1 $vs)) $vs (indexed_vars_in_expr (' $a)))
-         (pure (fds-plan ($a $b $c) vars (2 $vs)) $vs (indexed_vars_in_expr (' $b)))
-         (pure (fds-plan ($a $b $c) vars (3 $vs)) $vs (indexed_vars_in_expr (' $c))))))
-    (+ (exec (fd c043 a020)
-      (, (fds-plan ($a $b) vars (1 $av)) (fds-plan ($a $b) vars (2 $bv)))
-      (O (+ (fds-plan ($a $b) others (1 $bv)))
-         (+ (fds-plan ($a $b) others (2 $av))))))
-    (+ (exec (fd c043 a020)
-      (, (fds-plan ($a $b $c) vars (1 $av))
-         (fds-plan ($a $b $c) vars (2 $bv)) (fds-plan ($a $b $c) vars (3 $cv)))
-      (O (pure (fds-plan ($a $b $c) others (1 $vs)) $vs (union-atom (' ($bv $cv))))
-         (pure (fds-plan ($a $b $c) others (2 $vs)) $vs (union-atom (' ($av $cv))))
-         (pure (fds-plan ($a $b $c) others (3 $vs)) $vs (union-atom (' ($av $bv)))))))
-    (+ (exec (fd c043 a030)
-      (, (fds-plan $key vars ($slot $vars)) (fds-plan $key others ($slot $others)))
-      (O (pure (fds-plan $key private ($slot $private)) $private
-           (subtraction-atom (' ($vars $others)))))))
-    (+ (exec (fd c043 a040)
-      (, (fds-plan $key private ($slot ())))
-      (O (- (fds-plan $key private ($slot ()))))))
-    (+ (exec (fd c043 a050)
-      (, (fds-plan $key private (1 $a)) (fds-plan $key private (2 $b)))
-      (O (- (fds-stream $key)) (+ (fds-factorized $key)))))
-    (+ (exec (fd c043 a050)
-      (, (fds-plan $key private (1 $a)) (fds-plan $key private (3 $b)))
-      (O (- (fds-stream $key)) (+ (fds-factorized $key)))))
-    (+ (exec (fd c043 a050)
-      (, (fds-plan $key private (2 $a)) (fds-plan $key private (3 $b)))
-      (O (- (fds-stream $key)) (+ (fds-factorized $key)))))
-    (+ (exec (fd c043 a060)
-      (, (fds-plan $key $stage $data))
-      (O (- (fds-plan $key $stage $data)))))
-    ;; Streaming needs an explicit zero; factorized counting emits its own.
-    (+ (exec (fd c043 a070)
-      (, (fds-stream $key))
-      (O (+ (fds-cache $key 0)))))
-    (+ (exec (fd c044 support-query-one)
+    ;; Count each distinct indexed clause once across all mining batches.
+    ;; FACT is immutable. Clause-cache keys retain variable labels so ordering
+    ;; cannot accidentally change sharing when rebuilding the full query.
+    (+ (exec (fd c043 b010)
       (, (fds-need ($a)))
-      (O (pure (fds-query ($a) $q) $q
-           (indices_to_vars (' (, (FACT $a))))))))
-    (+ (exec (fd c044 support-query-two)
+      (O (+ (fds-clause-need $a)))))
+    (+ (exec (fd c043 b010)
       (, (fds-need ($a $b)))
-      (O (pure (fds-query ($a $b) $q) $q
+      (O (+ (fds-clause-need $a)) (+ (fds-clause-need $b)))))
+    (+ (exec (fd c043 b010)
+      (, (fds-need ($a $b $c)))
+      (O (+ (fds-clause-need $a)) (+ (fds-clause-need $b))
+         (+ (fds-clause-need $c)))))
+    (+ (exec (fd c043 b020)
+      (, (fds-clause-need $a) (fds-clause-support $a $count))
+      (O (- (fds-clause-need $a)))))
+    ;; A whole-clause wildcard has exactly one match per FACT.
+    (+ (exec (fd c043 b025)
+      (, (fds-clause-need (var $i)) (fds-total-facts $n))
+      (O (- (fds-clause-need (var $i))) (+ (fds-clause-support (var $i) $n)))))
+    (+ (exec (fd c043 b030)
+      (, (fds-clause-need $a))
+      (O (- (fds-clause-need $a))
+         (pure (fds-clause-query $a $q) $q
+           (indices_to_vars (' (, (FACT $a))))))))
+    (+ (exec (fd c043 b040)
+      (, (fds-large-data true) (fds-clause-query $a $q))
+      (O (- (fds-clause-query $a $q))
+         (+ (exec (fd c043 b050) $q
+           (O (count-factorized (fds-clause-support $a $count) $count)))))))
+    (+ (exec (fd c043 b040)
+      (, (fds-large-data false) (fds-clause-query $a $q))
+      (O (- (fds-clause-query $a $q)) (+ (fds-unmatched $a))
+         (+ (exec (fd c043 b050) $q
+           (O (count-fast (fds-clause-support $a $count) $count)))))))
+    ;; Resolve empty matches once per clause instead of deleting a
+    ;; provisional zero on every matching fact.
+    (+ (exec (fd c043 b051)
+      (, (fds-unmatched $a) (fds-clause-support $a $n))
+      (O (- (fds-unmatched $a)))))
+    (+ (exec (fd c043 b052)
+      (, (fds-unmatched $a))
+      (O (- (fds-unmatched $a)) (+ (fds-clause-support $a 0)))))
+    (+ (exec (fd c043 b053)
+      (, (fds-need ($a)) (fds-clause-support $a $n))
+      (O (- (fds-need ($a))) (+ (fds-cache ($a) $n)))))
+    (+ (exec (fd c043 b055) $plan-p $plan-t))
+    ;; Only zero is a safe single-clause cutoff for assignment counts.
+    ;; The first clause always has minimum support, even after bridging.
+    (+ (exec (fd c043 b080)
+      (, (fds-ordered $key ($a $b)) (fds-clause-support $a 0))
+      (O (- (fds-ordered $key ($a $b))) (- (fds-need $key)) (+ (fds-cache $key 0)))))
+    (+ (exec (fd c043 b080)
+      (, (fds-ordered $key ($a $b $c)) (fds-clause-support $a 0))
+      (O (- (fds-ordered $key ($a $b $c))) (- (fds-need $key)) (+ (fds-cache $key 0)))))
+    ;; Route only surviving joins. Streaming needs a provisional zero.
+    (+ (exec (fd c043 b910)
+      (, (fds-large-data false) (fds-need $key))
+      (O (+ (fds-stream $key)) (+ (fds-cache $key 0)))))
+    (+ (exec (fd c043 b910)
+      (, (fds-large-data true) (fds-need $key))
+      (O (+ (fds-factorized $key)))))
+    (+ (exec (fd c044 support-query-two)
+      (, (fds-ordered $key ($a $b)))
+      (O (- (fds-ordered $key ($a $b)))
+         (pure (fds-query $key $q) $q
            (indices_to_vars (' (, (FACT $a) (FACT $b))))))))
     (+ (exec (fd c044 support-query-three)
-      (, (fds-need ($a $b $c)))
-      (O (pure (fds-query ($a $b $c) $q) $q
+      (, (fds-ordered $key ($a $b $c)))
+      (O (- (fds-ordered $key ($a $b $c)))
+         (pure (fds-query $key $q) $q
            (indices_to_vars (' (, (FACT $a) (FACT $b) (FACT $c))))))))
     (+ (exec (fd c050 support-query)
       (, (fds-query $key $query) (fds-factorized $key))
@@ -213,3 +246,64 @@
       (, (fds-edge $id $i $j $edge)) (O (- (fds-edge $id $i $j $edge)))))
     (+ (exec (fd c091 support-drop-counts)
       (, (fds-count $id $slot $n)) (O (- (fds-count $id $slot $n)))))))
+
+(DEF fds-plan-fn (,)
+  (O
+    ;; Compare exact supports as integers. Earlier positions win ties.
+    (+ (exec (fd c043 b060)
+      (, (fds-need ($a $b)))
+      (O (+ (fds-compare $a $b)))))
+    (+ (exec (fd c043 b060)
+      (, (fds-need ($a $b $c)))
+      (O (+ (fds-compare $a $b)) (+ (fds-compare $a $c))
+         (+ (fds-compare $b $c)))))
+    (+ (exec (fd c043 b061)
+      (, (fds-compare $a $b) (fds-clause-support $a $na) (fds-clause-support $b $nb))
+      (O (- (fds-compare $a $b))
+         (pure (fds-before $a $b $ok) $ok
+           (ge_i128 (i128_from_string $nb) (i128_from_string $na))))))
+    (+ (exec (fd c043 b062)
+      (, (fds-need ($a $b)) (fds-before $a $b true))
+      (O (+ (fds-ordered ($a $b) ($a $b))))))
+    (+ (exec (fd c043 b062)
+      (, (fds-need ($a $b)) (fds-before $a $b false))
+      (O (+ (fds-ordered ($a $b) ($b $a))))))
+    (+ (exec (fd c043 b062)
+      (, (fds-need ($a $b $c)) (fds-before $a $b true) (fds-before $a $c true) (fds-before $b $c true))
+      (O (+ (fds-ranked ($a $b $c) ($a $b $c))))))
+    (+ (exec (fd c043 b062)
+      (, (fds-need ($a $b $c)) (fds-before $a $b true) (fds-before $a $c true) (fds-before $b $c false))
+      (O (+ (fds-ranked ($a $b $c) ($a $c $b))))))
+    (+ (exec (fd c043 b062)
+      (, (fds-need ($a $b $c)) (fds-before $a $b false) (fds-before $a $c true) (fds-before $b $c true))
+      (O (+ (fds-ranked ($a $b $c) ($b $a $c))))))
+    (+ (exec (fd c043 b062)
+      (, (fds-need ($a $b $c)) (fds-before $a $b false) (fds-before $a $c false) (fds-before $b $c true))
+      (O (+ (fds-ranked ($a $b $c) ($b $c $a))))))
+    (+ (exec (fd c043 b062)
+      (, (fds-need ($a $b $c)) (fds-before $a $b true) (fds-before $a $c false) (fds-before $b $c false))
+      (O (+ (fds-ranked ($a $b $c) ($c $a $b))))))
+    (+ (exec (fd c043 b062)
+      (, (fds-need ($a $b $c)) (fds-before $a $b false) (fds-before $a $c false) (fds-before $b $c false))
+      (O (+ (fds-ranked ($a $b $c) ($c $b $a))))))
+    (+ (exec (fd c043 b063)
+      (, (fds-before $a $b $ok)) (O (- (fds-before $a $b $ok)))))
+    ;; A connected triple whose two smallest clauses are disjoint must
+    ;; have a third clause bridging them. Move that bridge to position two.
+    (+ (exec (fd c043 b063)
+      (, (fds-ranked $key ($a $b $c)))
+      (O (pure (fds-first $key $v) $v (indexed_vars_in_expr (' $a)))
+         (pure (fds-second $key $v) $v (indexed_vars_in_expr (' $b))))))
+    (+ (exec (fd c043 b064)
+      (, (fds-first $key $x) (fds-second $key $y))
+      (O (- (fds-first $key $x)) (- (fds-second $key $y))
+         (pure (fds-common $key $v) $v (intersection-atom (' ($x $y)))))))
+    (+ (exec (fd c043 b065)
+      (, (fds-common $key ()) (fds-ranked $key ($a $b $c)))
+      (O (- (fds-common $key ())) (- (fds-ranked $key ($a $b $c)))
+         (+ (fds-ordered $key ($a $c $b))))))
+    (+ (exec (fd c043 b066)
+      (, (fds-common $key $v) (fds-ranked $key $order))
+      (O (- (fds-common $key $v)) (- (fds-ranked $key $order))
+         (+ (fds-ordered $key $order)))))
+))
