@@ -1,0 +1,65 @@
+;; Direct boundary checks of the necessary remaining specialization budget.
+;; Each configuration uses its own conjunction size; no mining is invoked.
+(fd-config 1 1 9223372036854775807)
+(fd-config 2 1 4)
+(fd-config 3 1 5)
+
+;; K1: remaining=1 and remaining=0 with a placeholder. This must not overflow.
+(fd-grow 9223372036854775806 ((var 0)))
+(fd-grow 9223372036854775807 ((var 0)))
+(EXPECTED-GROW 9223372036854775806 ((var 0)))
+(fd-grow 9223372036854775807 ((R (var 0))))
+(EXPECTED-GROW 9223372036854775807 ((R (var 0))))
+
+;; K2: W2/C2, W1/C2, W1/C1, W0/C2, W0/C1.
+(fd-grow 1 ((var 0) (var 1)))
+(fd-grow 2 ((var 0) (var 1)))
+(EXPECTED-GROW 1 ((var 0) (var 1)))
+(fd-grow 2 ((var 0) (R (var 1))))
+(fd-grow 3 ((var 0) (R (var 1))))
+(EXPECTED-GROW 2 ((var 0) (R (var 1))))
+(fd-grow 3 ((var 0) (R (Nested (var 0)))))
+(fd-grow 4 ((var 0) (R (Nested (var 0)))))
+(EXPECTED-GROW 3 ((var 0) (R (Nested (var 0)))))
+(fd-grow 3 ((R (var 0)) (S (var 1))))
+(fd-grow 4 ((R (var 0)) (S (var 1))))
+(EXPECTED-GROW 3 ((R (var 0)) (S (var 1))))
+(fd-grow 4 (((var 0) (var 1)) ((var 0) (var 2))))
+(EXPECTED-GROW 4 (((var 0) (var 1)) ((var 0) (var 2))))
+
+;; K3: W3/C3 and W2/C3.
+(fd-grow 0 ((var 0) (var 1) (var 2)))
+(fd-grow 1 ((var 0) (var 1) (var 2)))
+(EXPECTED-GROW 0 ((var 0) (var 1) (var 2)))
+(fd-grow 1 ((var 0) (var 1) (R (var 2))))
+(fd-grow 2 ((var 0) (var 1) (R (var 2))))
+(EXPECTED-GROW 1 ((var 0) (var 1) (R (var 2))))
+;; W2/C2: a whole variable may also occur inside an expression.
+(fd-grow 2 ((var 0) (var 1) (R (var 0))))
+(fd-grow 3 ((var 0) (var 1) (R (var 0))))
+(EXPECTED-GROW 2 ((var 0) (var 1) (R (var 0))))
+;; W1/C3, W1/C2, W1/C1.
+(fd-grow 2 ((var 0) (R (var 1)) (S (var 2))))
+(fd-grow 3 ((var 0) (R (var 1)) (S (var 2))))
+(EXPECTED-GROW 2 ((var 0) (R (var 1)) (S (var 2))))
+(fd-grow 3 ((var 0) (R (var 1)) (S (var 1))))
+(fd-grow 4 ((var 0) (R (var 1)) (S (var 1))))
+(EXPECTED-GROW 3 ((var 0) (R (var 1)) (S (var 1))))
+(fd-grow 4 ((var 0) (R (var 0)) (S (var 0))))
+(fd-grow 5 ((var 0) (R (var 0)) (S (var 0))))
+(EXPECTED-GROW 4 ((var 0) (R (var 0)) (S (var 0))))
+;; W0/C3, W0/C2, W0/C1 (chain and triangle).
+(fd-grow 3 ((R (var 0)) (S (var 1)) (T (var 2))))
+(fd-grow 4 ((R (var 0)) (S (var 1)) (T (var 2))))
+(EXPECTED-GROW 3 ((R (var 0)) (S (var 1)) (T (var 2))))
+(fd-grow 4 ((R (var 0)) (S (var 0)) (T (var 1))))
+(fd-grow 5 ((R (var 0)) (S (var 0)) (T (var 1))))
+(EXPECTED-GROW 4 ((R (var 0)) (S (var 0)) (T (var 1))))
+(fd-grow 5 ((R (var 0)) (S (var 0) (var 1)) (T (var 1))))
+(EXPECTED-GROW 5 ((R (var 0)) (S (var 0) (var 1)) (T (var 1))))
+(fd-grow 5 ((R (var 0)) (S (var 0)) (T (var 0))))
+(EXPECTED-GROW 5 ((R (var 0)) (S (var 0)) (T (var 0))))
+
+(exec (fd s015 budget)
+  (, (DEF fd-growth-budget-fn $p $t))
+  (O (+ (exec (fd s016 budget) $p $t))))

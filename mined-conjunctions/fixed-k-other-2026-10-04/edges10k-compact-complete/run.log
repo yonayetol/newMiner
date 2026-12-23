@@ -1,0 +1,24 @@
+progress: states=100000 frequent=47703 outputs=24903 seen=101806 elapsed_s=15.7
+progress: states=200000 frequent=94512 outputs=49444 seen=201760 elapsed_s=35.9
+progress: states=300000 frequent=142525 outputs=74737 seen=301716 elapsed_s=55.9
+progress: states=400000 frequent=189828 outputs=99609 seen=401670 elapsed_s=77.1
+progress: states=500000 frequent=239964 outputs=126067 seen=501641 elapsed_s=97.9
+progress: states=600000 frequent=284867 outputs=149565 seen=601596 elapsed_s=122.1
+progress: states=700000 frequent=331960 outputs=174280 seen=701558 elapsed_s=145.4
+progress: states=800000 frequent=383958 outputs=201936 seen=801524 elapsed_s=167.8
+progress: states=900000 frequent=431034 outputs=226615 seen=901475 elapsed_s=189.4
+progress: states=1000000 frequent=486200 outputs=256067 seen=1001445 elapsed_s=212.4
+progress: states=1100000 frequent=532757 outputs=280451 seen=1101406 elapsed_s=236.3
+progress: states=1200000 frequent=583437 outputs=307405 seen=1201393 elapsed_s=260.7
+progress: states=1300000 frequent=628709 outputs=331074 seen=1301327 elapsed_s=285.1
+progress: states=1400000 frequent=674284 outputs=354867 seen=1401291 elapsed_s=307.7
+progress: states=1500000 frequent=720200 outputs=378993 seen=1501245 elapsed_s=328.9
+progress: states=1600000 frequent=766120 outputs=403115 seen=1601211 elapsed_s=349.9
+progress: states=1700000 frequent=834378 outputs=433142 seen=1701836 elapsed_s=370.6
+progress: states=1800000 frequent=882369 outputs=452689 seen=1802600 elapsed_s=397.8
+progress: states=1900000 frequent=897734 outputs=461998 seen=1902255 elapsed_s=440.0
+progress: states=2000000 frequent=955317 outputs=492005 seen=2001631 elapsed_s=466.8
+progress: states=2100000 frequent=989800 outputs=513904 seen=2101604 elapsed_s=498.2
+progress: states=2200000 frequent=1054738 outputs=557388 seen=2201313 elapsed_s=519.8
+progress: states=2300000 frequent=1083030 outputs=574755 seen=2301740 elapsed_s=562.7
+{"status":"complete","algorithm":"fixed-k-v1","facts":812,"size":2,"support":100,"conjunctions":584698,"elapsed_s":603.112063655,"states":2357687,"frequent_states":1111448,"pruned_support":1246239,"pruned_ground":17013893,"pruned_bound":789032691,"domain_rejections":10117875,"duplicates":6584217,"query_cache_hits":3941981,"fact_checks":43344945,"join_pairs":2186312,"max_frontier":4165,"max_relation_rows":812}

@@ -1,0 +1,4 @@
+config: input_facts=8189 cache_rows=1000000
+progress: states=100000 frequent=69030 outputs=28570 seen=105471 elapsed_s=13.1
+stats: Stats { states: 182024, frequent: 122893, pruned_support: 59131, pruned_ground: 1596163, pruned_bound: 19326557, domain_rejections: 707456, duplicates: 527201, query_cache_hits: 231432, projection_cache_hits: 214124, histogram_rows: 15633425, fact_checks: 7141947, join_pairs: 117912, max_frontier: 7072, max_relation_rows: 8182 }
+INCOMPLETE: time limit reached; search incomplete

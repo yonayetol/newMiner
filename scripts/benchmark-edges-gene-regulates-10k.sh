@@ -5,7 +5,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 mork_bin="${MORK_BIN:-$root/../MORK/target/release/mork}"
 data_file="$root/data/edges-gene-regulates-gene-10k.metta"
 out_dir="${OUT_DIR:-$root/out/edges-gene-regulates-10k}"
-conjunction_dir="${CONJUNCTION_DIR:-$root/conjuncts-output}"
+conjunction_dir="${CONJUNCTION_DIR:-$root/data/conjuncts-output}"
 supports="${SUPPORTS:-25 50 100 200 400}"
 
 [[ -f "$data_file" ]] || {

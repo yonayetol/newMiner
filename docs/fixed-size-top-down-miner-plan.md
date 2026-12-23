@@ -2,6 +2,21 @@
 
 Status: approved for implementation on a new branch (2026-10-04).
 
+Implementation branch: `feature/fixed-size-top-down`.
+The first executable version is `native/` (standalone Rust, no dependencies).
+Its isolated Rust-owned data index replaces MM2's shared execution/data space;
+it does not call the old specializer. This deliberately changes the backend,
+not the approved search semantics or the public conjunction format.
+
+Implemented: fixed-K roots, all three specialization operators, whole-query
+counting, canonicalization, connected-output filtering, structural indexes,
+grouped variable elimination, valuation-domain checks, product upper bounds,
+bounded query cache and explicit resource-limit failures. Native tests and an
+independent exhaustive oracle cover all 27 initial small-data configurations.
+Parent-delta reuse, exact joint batched child counts, external-memory search and
+parallelism remain future optimizations. Full-dataset performance gates are not
+yet claimed passed; see the [implementation-session record](fixed-size-top-down-implementation-session-2026-10-04.md) for measurements.
+
 ## 1. Replace the current architecture
 
 The current generic miner discovers frequent single clauses using the existing
@@ -219,9 +234,14 @@ Do not confuse an invalid output with a dead search branch.
 - **Repeated identical clauses:** never silently collapse K slots into fewer
   slots. Preserve multiplicity in search keys and support calculations; reject
   duplicate-clause final outputs under the requested K-distinct-clause contract.
-- **Other “redundancy” rules:** do not carry over the old normalizer's subsumption
-  and subtree deletion rules without a separate semantic justification. A clause
-  that appears logically redundant can still change binding-count support.
+- **Subtree clause:** if an entire clause occurs unchanged inside another,
+  reject the branch; global substitutions preserve this repetition.
+- **Covered abstract clause:** exclude it from output when every variable occurs
+  in another clause and all other clauses containing it are compatible
+  specialization witnesses with that variable held fixed (PeTTa's per-variable
+  rule, corrected 2026-10-09). A successful witness cannot override a conflicting
+  witness. Include head, nested and repeated variable positions.
+  Continue searching: later substitutions can break a witness match.
 
 Output a state when it has K distinct, structured clauses, at least one variable
 per clause, a connected clause graph, and support >= threshold. Continue exploring
@@ -325,7 +345,25 @@ Update the benchmark Markdown only with completed, verified measurements;
 distinguish raw counts, distinct counts, missing/extra patterns and incomplete
 reference checks. Performance optimization follows semantic correctness.
 
-## Approval boundary
+## Optimization implementation — 2026-10-04
+
+Implemented exclusively inside NewMiner; MORK and MM2-Helper remain unchanged:
+
+- Share immutable cached relation rows instead of deep-copying on cache hits.
+- Cache per-variable valuation histograms, observed arities and maximum counts.
+- Intersect domains lazily, visiting the smallest histogram first.
+- Cache weighted projections keyed by clause and retained shared variables.
+- Reject entire constant domains using safe product upper bounds, and avoid
+  enumerating constants that would ground a clause. Expression expansion remains
+  available independently; neither heads nor nested constructors are fixed.
+- Bound both caches by row counts; retain hard process memory caps in benchmarks.
+
+Validation: 13 native tests and 33 independent exhaustive oracle configurations,
+including cache-disabled equivalence, repeated projections and nested domains.
+These changes preserve fixed-K whole-conjunction search and exact support.
+See [measurements and saved outputs](fixed-size-top-down-optimization-2026-10-04.md).
+
+## Approval boundary (unchanged)
 
 The user approved implementation on 2026-10-04. Default decisions are: unique ground facts, ordered fact-tuple
 support with repeated fact use allowed, K distinct clauses at output, a variable

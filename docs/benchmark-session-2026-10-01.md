@@ -1,5 +1,19 @@
 # Existing miner vs. NewMiner benchmark
 
+This table records the **legacy generic pipeline**, not the new fixed-K miner.
+The [fixed-K optimization comparison](fixed-size-top-down-optimization-2026-10-04.md)
+records the current implementation: identical 11,029 outputs in the controlled
+600-fact comparison (6.12 → 1.82 seconds), and a completed filtered Soda 10K run
+(K=2, support=100): 236,492 conjunctions in 51.17 seconds. Its broader pattern
+language means these counts are not directly interchangeable with this table.
+The later [conjunction filters](fixed-size-top-down-filtering-2026-10-04.md)
+remove abstract and embedded-clause outputs. A full 10K K=2 rerun produced the
+same 236,492 lines byte-for-byte in 44.36 seconds; the timing difference is
+not a controlled speedup estimate.
+The current fixed-K miner's [other-dataset results](fixed-size-top-down-other-datasets-2026-10-04.md)
+include completed Galaxy and Edges 10K K=2 runs. FREQ has byte-identical raw
+facts to Edges 10K; Edges 100K remains incomplete at the tested limit.
+
 NewMiner: generic pipeline, measured 2026-10-03, error-level logging, 2 GiB
 memory cap, no swap, 600-second limit per case. All nine cases completed.
 Existing values come from the [recorded server benchmark](../../Pattern-miner-mm2/docs/benchmark-session-2026-10-01.md):

@@ -1,4 +1,6 @@
 /out/
 /data/*.metta
+/data/conjuncts-output/*.metta
 /conjuncts-output/*.metta
 __pycache__/
+native/target/

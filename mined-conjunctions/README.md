@@ -1,5 +1,11 @@
 # Mined conjunction outputs
 
+The new fixed-size search has separate, versioned outputs in
+[`fixed-k-v1-2026-10-04/`](fixed-k-v1-2026-10-04/). Its small-data results are
+exhaustively verified; full Soda attempts remain incomplete. See the
+[implementation report](../docs/fixed-size-top-down-implementation-session-2026-10-04.md).
+Do not mix these broader-language results with the legacy generic benchmarks below.
+
 These files contain the `(expanded-conjunct ...)` lines emitted by the
 benchmark runs. Names encode the implementation, dataset, support, and size.
 

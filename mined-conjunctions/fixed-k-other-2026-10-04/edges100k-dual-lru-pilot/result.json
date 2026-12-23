@@ -1,0 +1,27 @@
+{
+  "algorithm": "fixed-k-v1",
+  "status": "incomplete",
+  "dataset": "/home/yonas/Desktop/coding/mm2/newminer/data/edges-gene-regulates-gene-100k.metta",
+  "predicate": "regulates",
+  "size": 2,
+  "support": 100,
+  "timeout_s": 30,
+  "memory_limit_mib": 2048,
+  "max_states": 10000000,
+  "max_rows": 200000,
+  "dataset_sha256": "327e1ad373357f842f70d32932841f517e9171f2d4e0d73d704b5630d7a812f9",
+  "binary_sha256": "783197edb81efaed9f41d2723268a2157da8eb273c37bd215906ef411d51e9a2",
+  "source_revision": null,
+  "source_sha256": {
+    "native/src/lib.rs": "776285b8b2f6647efc41e9be062db07f31f37c6805593e7d349cfeaa0cfe76b9",
+    "native/src/main.rs": "a22ac182a8aaf794668b503d763f255d5e87317a3a09f1da82d887abef606e40"
+  },
+  "exit_status": 2,
+  "wall_s": 30.75,
+  "user_s": 30.39,
+  "system_s": 0.21,
+  "peak_rss_kib": 204724,
+  "input_facts": 8189,
+  "cache_rows": 1000000,
+  "reason": "INCOMPLETE: time limit reached; search incomplete"
+}

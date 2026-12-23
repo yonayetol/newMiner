@@ -1,0 +1,8 @@
+{
+  "source": "/home/yonas/Desktop/coding/mm2/newminer/data/FREQ-10K.metta",
+  "source_sha256": "7557501406c7b3d53d9446049b721c21faaf71ba11dd3aab1002912c506a65d5",
+  "output": "/home/yonas/Desktop/coding/mm2/newminer/out/fixed-k-other-20261004-131009/prepared/FREQ-10K-raw.metta",
+  "output_sha256": "1ae9f1ae4df8f056228683f5e9d5c0b3e2ade0c9edbaa409755b3c4b870394b6",
+  "facts": 10000,
+  "excluded_non_fact_lines": 1071
+}
