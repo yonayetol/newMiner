@@ -359,7 +359,8 @@
     (+ (exec (fd s162 whole-clause-shapes)
       (, (fd-occurrence $cd $p $v (var $v) ((var $v))))
       (O (- (fd-occurrence $cd $p $v (var $v) ((var $v))))
-         (+ (fd-wc-cand $cd $p $v)))))
+         (+ (fd-wc-cand $cd $p $v))
+         (+ (fd-wc-saved $cd $p $v)))))
     (+ (exec (fd s173 whole-clause-arities)
       (, (fd-whole-clause $cd $p $v) (fd-data-arity $arity))
       (O (+ (fd-observed-arity $cd $p $v $arity)))))
@@ -583,6 +584,17 @@
       (O (- (fd-wc-cand $cd $p $v))
          (+ (fd-whole-clause $cd $p $v))
          (+ (fd-has-wc $cd $p)))))
+    ;; Restore whole-clause occurrences when canonical whole-clause ordering is
+    ;; inactive (nested data, shared whole-clause var, or standalone tests) so
+    ;; fixed-depth-wide's s171 bridge generation sees the exact same occurrences
+    ;; as main before s172 removes them.
+    (+ (exec (fd s16a wc-drop-saved)
+      (, (fd-has-wc $cd $p) (fd-wc-saved $cd $p $v))
+      (O (- (fd-wc-saved $cd $p $v)))))
+    (+ (exec (fd s16b wc-restore-occ)
+      (, (fd-wc-saved $cd $p $v))
+      (O (- (fd-wc-saved $cd $p $v))
+         (+ (fd-occurrence $cd $p $v (var $v) ((var $v)))))))
     (+ (exec (fd s170 wc-block-other)
       (, (fd-has-wc $cd $p) (fd-occurrence $cd $p $v $clause $shared))
       (O (- (fd-occurrence $cd $p $v $clause $shared)))))
@@ -592,6 +604,9 @@
     (+ (exec (fd s170 wc-block-vars)
       (, (fd-has-wc $cd $p) (fd-variable $cd $p $v))
       (O (- (fd-variable $cd $p $v)))))
+    (+ (exec (fd s172 drop-wc-occ)
+      (, (fd-occurrence $cd $p $v (var $v) ((var $v))))
+      (O (- (fd-occurrence $cd $p $v (var $v) ((var $v)))))))
     (+ (exec (fd s231 arg-exp)
       (, (fd-flat-data true) (fd-clause-vars $cd $p $clause $vars))
       (O (pure (fd-arg-exp $cd $p $clause $e) $e
@@ -618,6 +633,7 @@
       (, (fd-pair-cand $cd $p $v $w true))
       (O (+ (fd-pair $cd $p $v $w true)))))
     (+ (exec (fd w095 drop-wc-gt) (, (fd-wc-gt $a $b $c $d)) (O (- (fd-wc-gt $a $b $c $d)))))
+    (+ (exec (fd w095 drop-wc-saved) (, (fd-wc-saved $a $b $c)) (O (- (fd-wc-saved $a $b $c)))))
     (+ (exec (fd w095 drop-has-wc) (, (fd-has-wc $a $b)) (O (- (fd-has-wc $a $b)))))
     (+ (exec (fd w095 drop-pair-cand) (, (fd-pair-cand $a $b $c $d $e)) (O (- (fd-pair-cand $a $b $c $d $e)))))
     (+ (exec (fd w095 drop-arg-exp) (, (fd-arg-exp $a $b $c $d)) (O (- (fd-arg-exp $a $b $c $d)))))
