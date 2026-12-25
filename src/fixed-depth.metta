@@ -56,6 +56,21 @@
       (, (fd-data-shapes-needed true) (FACT $fact))
       (O (pure (fd-data-type $fact $type) $type
            (i8_to_string (is_exp (' $fact)))))))
+    ;; Detect whether all source facts are flat (no nested expressions).
+    ;; Ordering optimizations that depend on fixed clause variables run only
+    ;; when fd-flat-data true holds; nested datasets fall back cleanly.
+    (+ (exec (fd a043 flat-start)
+      (, (fd-data-type $fact 1))
+      (O (+ (fd-flat-walk $fact)))))
+    (+ (exec (fd a044 flat-walk-start)
+      (, (DEF fd-flat-walk-fn $wp $wt))
+      (O (+ (exec (fd a044 flat-walk) $wp $wt)))))
+    (+ (exec (fd a047 flat-default)
+      (, (fd-data-shapes-needed true))
+      (O (+ (fd-flat-data true)))))
+    (+ (exec (fd a048 flat-clear)
+      (, (fd-data-nested))
+      (O (- (fd-data-nested)) (- (fd-flat-data true)))))
     (+ (exec (fd a043 variable-shapes)
       (, (fd-predicate-mode true) (fd-data-type $fact 1))
       (O (pure (fd-data-arity $arity) $arity (size-atom (' $fact))))))
@@ -74,9 +89,28 @@
          (pure (fd-data-ground-shape $head $args) $args
            (i64_to_string (sub_i64
              (i64_from_string $arity) (i64_from_string 1)))))))
-    (+ (exec (fd a046 shape-cleanup)
+    (+ (exec (fd a049 shape-cleanup)
       (, (fd-data-type $fact $type))
       (O (- (fd-data-type $fact $type)))))))
+
+(DEF fd-flat-walk-fn
+  (, (fd-flat-walk $items))
+  (O
+    (+ (exec (fd a045 flat-empty)
+      (, (fd-flat-walk ())) (O (- (fd-flat-walk ())))))
+    (+ (exec (fd a046 flat-split)
+      (, (fd-flat-walk $list) (DEF fd-flat-walk-fn $wp $wt))
+      (O (- (fd-flat-walk $list))
+         (pure (fd-flat-head-exp $list $exp) $exp
+           (i8_to_string (is_exp (car-atom (' $list)))))
+         (pure (fd-flat-walk $rest) $rest (cdr-atom (' $list)))
+         (+ (exec (fd a044 flat-walk-again) $wp $wt)))))
+    (+ (exec (fd a046 flat-nested)
+      (, (fd-flat-head-exp $list 1))
+      (O (- (fd-flat-head-exp $list 1)) (+ (fd-data-nested)))))
+    (+ (exec (fd a046 flat-atom)
+      (, (fd-flat-head-exp $list 0))
+      (O (- (fd-flat-head-exp $list 0)))))))
 
 ;; The round consumes the entire frontier before advancing to its successor.
 ;; Seen records the shortest explored path. Budget pruning can skip shorter
@@ -265,6 +299,9 @@
     ;; Install the generation workers once per frontier. Installing the same
     ;; rules for every candidate repeats setup writes without adding work.
     ;; The only entry to child construction is guarded by d < required depth.
+    (+ (exec (fd s002 install-ord)
+      (, (DEF fd-ordsym-fn $p $t))
+      (O (+ (exec (fd s003 ord-workers) $p $t)))))
     (+ (exec (fd s010 collect-grow)
       (, (fd-can-grow $d $candidate true))
       (O (+ (fd-grow $d $candidate)))))
@@ -299,30 +336,30 @@
     ;; Converting clause and selected marker together preserves native identity.
     ;; Taking the union across clauses is a safe superset of the joint domain;
     ;; exact support at the next level removes incompatible combinations.
-    (+ (exec (fd s170 variable-occurrences)
+    (+ (exec (fd s160 variable-occurrences)
       (, (fd-variable $cd $p $v) (fd-clause-vars $cd $p $clause $vars))
       (O (pure (fd-occurrence $cd $p $v $clause $shared) $shared
            (intersection-atom (' (((var $v)) $vars)))))))
     ;; At a tight depth, identifying variables must connect two components.
     ;; Exactly one endpoint occurs in an isolated clause. Orient both ways
     ;; so the same numeric tie breaker works as in the unrestricted path.
-    (+ (exec (fd s171 bridge-pairs)
+    (+ (exec (fd s161 bridge-pairs)
       (, (fd-isolated $cd $p $clause)
          (fd-occurrence $cd $p $v $clause ((var $v)))
          (fd-occurrence $cd $p $w $clause ()))
-      (O (pure (fd-pair $cd $p $v $w $less) $less
+      (O (pure (fd-pair-cand $cd $p $v $w $less) $less
            (lt_i64 (i64_from_string $v) (i64_from_string $w)))
-         (pure (fd-pair $cd $p $w $v $less) $less
+         (pure (fd-pair-cand $cd $p $w $v $less) $less
            (lt_i64 (i64_from_string $w) (i64_from_string $v))))))
-    (+ (exec (fd s172 drop-isolated)
+    (+ (exec (fd s162 drop-isolated)
       (, (fd-isolated $cd $p $clause)) (O (- (fd-isolated $cd $p $clause)))))
-    (+ (exec (fd s172 skip-unrestricted-pairs)
+    (+ (exec (fd s162 skip-unrestricted-pairs)
       (, (fd-tight $cd $p) (fd-variable $cd $p $v))
       (O (- (fd-variable $cd $p $v)))))
-    (+ (exec (fd s172 whole-clause-shapes)
+    (+ (exec (fd s162 whole-clause-shapes)
       (, (fd-occurrence $cd $p $v (var $v) ((var $v))))
       (O (- (fd-occurrence $cd $p $v (var $v) ((var $v))))
-         (+ (fd-whole-clause $cd $p $v)))))
+         (+ (fd-wc-cand $cd $p $v)))))
     (+ (exec (fd s173 whole-clause-arities)
       (, (fd-whole-clause $cd $p $v) (fd-data-arity $arity))
       (O (+ (fd-observed-arity $cd $p $v $arity)))))
@@ -400,7 +437,7 @@
       (O (+ (fd-shape ($fresh $args) $fresh $args)))))
     (+ (exec (fd s240 variable-pairs)
       (, (fd-variable $cd $p $v) (fd-variable $cd $p $w))
-      (O (pure (fd-pair $cd $p $v $w $less) $less
+      (O (pure (fd-pair-cand $cd $p $v $w $less) $less
            (lt_i64 (i64_from_string $v) (i64_from_string $w))))))
     (+ (exec (fd s250 identify-variables)
       (, (fd-pair $cd $p $v $w true))
@@ -495,3 +532,93 @@
     (+ (exec (fd s129 vars-record)
       (, (fd-variable-head $cd $cp (var $v)))
       (O (- (fd-variable-head $cd $cp (var $v))) (+ (fd-variable $cd $cp $v)))))))
+
+;; Walk arbitrary-arity clause arguments to detect any bound constant argument.
+(DEF fd-arg-walk-fn
+  (, (fd-arg-list $cd $p $args))
+  (O
+    (+ (exec (fd s235 arg-empty)
+      (, (fd-arg-list $d $q ())) (O (- (fd-arg-list $d $q ())))))
+    (+ (exec (fd s236 arg-split)
+      (, (fd-arg-list $d $q $list) (DEF fd-arg-walk-fn $wp $wt))
+      (O (- (fd-arg-list $d $q $list))
+         (pure (fd-chk-arg $d $q $arg) $arg (car-atom (' $list)))
+         (pure (fd-arg-list $d $q $rest) $rest (cdr-atom (' $list)))
+         (+ (exec (fd s234 arg-again) $wp $wt)))))))
+
+;; Canonical specialization ordering for flat datasets (fd-flat-data true):
+;; 1) Expand only the single lowest-index unshared whole-clause placeholder first.
+;; 2) After any clause has a bound constant argument (any arity), skip variable merges.
+;; Non-flat datasets and standalone unit tests without fd-flat-data fall back cleanly.
+(DEF fd-ordsym-fn
+  (,)
+  (O
+    (+ (exec (fd s163 wc-default-all)
+      (, (fd-wc-cand $cd $p $v))
+      (O (+ (fd-wc-all $cd $p)))))
+    (+ (exec (fd s163 wc-mark-shared)
+      (, (fd-wc-cand $cd $p $v) (fd-occurrence $cd $p $v $clause ((var $v))))
+      (O (+ (fd-wc-shared $cd $p)))))
+    (+ (exec (fd s164 wc-clear-if-flat)
+      (, (fd-flat-data true) (fd-wc-all $cd $p))
+      (O (- (fd-wc-all $cd $p)))))
+    (+ (exec (fd s165 wc-restore-shared)
+      (, (fd-wc-shared $cd $p))
+      (O (- (fd-wc-shared $cd $p)) (+ (fd-wc-all $cd $p)))))
+    (+ (exec (fd s166 wc-promote-all)
+      (, (fd-wc-all $cd $p) (fd-wc-cand $cd $p $v))
+      (O (- (fd-wc-cand $cd $p $v)) (+ (fd-whole-clause $cd $p $v)))))
+    (+ (exec (fd s166 wc-drop-all-flag)
+      (, (fd-wc-all $cd $p))
+      (O (- (fd-wc-all $cd $p)))))
+    (+ (exec (fd s167 wc-not-first)
+      (, (fd-wc-cand $cd $p $v) (fd-wc-cand $cd $p $w))
+      (O (pure (fd-wc-gt $cd $p $w $gt) $gt
+           (lt_i64 (i64_from_string $v) (i64_from_string $w))))))
+    (+ (exec (fd s168 wc-drop-later)
+      (, (fd-wc-cand $cd $p $w) (fd-wc-gt $cd $p $w true))
+      (O (- (fd-wc-cand $cd $p $w)))))
+    (+ (exec (fd s169 wc-keep-first)
+      (, (fd-wc-cand $cd $p $v))
+      (O (- (fd-wc-cand $cd $p $v))
+         (+ (fd-whole-clause $cd $p $v))
+         (+ (fd-has-wc $cd $p)))))
+    (+ (exec (fd s170 wc-block-other)
+      (, (fd-has-wc $cd $p) (fd-occurrence $cd $p $v $clause $shared))
+      (O (- (fd-occurrence $cd $p $v $clause $shared)))))
+    (+ (exec (fd s170 wc-block-pair)
+      (, (fd-has-wc $cd $p) (fd-pair-cand $cd $p $v $w $flag))
+      (O (- (fd-pair-cand $cd $p $v $w $flag)))))
+    (+ (exec (fd s170 wc-block-vars)
+      (, (fd-has-wc $cd $p) (fd-variable $cd $p $v))
+      (O (- (fd-variable $cd $p $v)))))
+    (+ (exec (fd s231 arg-exp)
+      (, (fd-flat-data true) (fd-clause-vars $cd $p $clause $vars))
+      (O (pure (fd-arg-exp $cd $p $clause $e) $e
+           (i8_to_string (is_exp (' $clause)))))))
+    (+ (exec (fd s232 arg-drop-empty)
+      (, (fd-arg-exp $cd $p () 1))
+      (O (- (fd-arg-exp $cd $p () 1)))))
+    (+ (exec (fd s233 arg-start)
+      (, (fd-arg-exp $cd $p $clause 1) (DEF fd-arg-walk-fn $wp $wt))
+      (O (- (fd-arg-exp $cd $p $clause 1))
+         (pure (fd-arg-list $cd $p $rest) $rest (cdr-atom (' $clause)))
+         (+ (exec (fd s234 arg-again) $wp $wt)))))
+    (+ (exec (fd s237 drop-var-arg)
+      (, (fd-chk-arg $cd $p (var $x)))
+      (O (- (fd-chk-arg $cd $p (var $x))))))
+    (+ (exec (fd s238 mark-bound-arg)
+      (, (fd-chk-arg $cd $p $arg))
+      (O (- (fd-chk-arg $cd $p $arg))
+         (+ (fd-has-bound $cd $p)))))
+    (+ (exec (fd s241 block-bound-pairs)
+      (, (fd-has-bound $cd $p) (fd-pair-cand $cd $p $v $w $flag))
+      (O (- (fd-pair-cand $cd $p $v $w $flag)))))
+    (+ (exec (fd s242 promote-pairs)
+      (, (fd-pair-cand $cd $p $v $w true))
+      (O (+ (fd-pair $cd $p $v $w true)))))
+    (+ (exec (fd w095 drop-wc-gt) (, (fd-wc-gt $a $b $c $d)) (O (- (fd-wc-gt $a $b $c $d)))))
+    (+ (exec (fd w095 drop-has-wc) (, (fd-has-wc $a $b)) (O (- (fd-has-wc $a $b)))))
+    (+ (exec (fd w095 drop-pair-cand) (, (fd-pair-cand $a $b $c $d $e)) (O (- (fd-pair-cand $a $b $c $d $e)))))
+    (+ (exec (fd w095 drop-arg-exp) (, (fd-arg-exp $a $b $c $d)) (O (- (fd-arg-exp $a $b $c $d)))))
+    (+ (exec (fd w095 drop-has-bound) (, (fd-has-bound $a $b)) (O (- (fd-has-bound $a $b)))))))
