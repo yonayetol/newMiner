@@ -370,7 +370,7 @@
 (kw round s171
   (, (wg $p apart ($a $b)) (fd-tight $d $p)
      (fd-occurrence $d $p $v $a ((var $v))) (fd-occurrence $d $p $w $b ((var $w))))
-  (O (pure (fd-pair $d $p $v $w $less) $less
+  (O (pure (fd-pair-cand $d $p $v $w $less) $less
        (lt_i64 (i64_from_string $v) (i64_from_string $w)))))
 (kw round s160
   (, (wide-flat) (fd-tight $d $p) (wg $p cost (whole $a)) (wg $p cost (whole $b)))
