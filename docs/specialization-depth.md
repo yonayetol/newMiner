@@ -223,6 +223,55 @@ search can retain a large frontier, and a high depth can still explore many
 patterns. Depth is a control over the search, not a guarantee of small output
 or bounded memory.
 
+### Choosing the specialization order
+
+MM2 checks the input while collecting expression shapes. Both size ranges
+use the same result. It checks one- and two-argument facts directly and
+walks the elements of other expressions. A nested argument or a compound
+predicate disables both flat-data shortcuts for the entire dataset.
+
+| Input | Generation rules |
+|---|---|
+| Nested facts | General search with the depth budget and all applicable variable merges |
+| Flat facts with variable predicates, K ≥ 4, or other relation arities | Canonical ordering |
+| Flat unary and binary facts with grounded predicates and K ≤ 3 | Canonical ordering plus connected growth |
+
+Canonical ordering expands the lowest-index independent whole-clause
+placeholder first. If a placeholder also occurs inside another clause,
+the generator keeps all whole-clause choices. Once a clause has a constant
+argument, it skips further variable merges. A concrete predicate alone
+does not count as a constant argument.
+
+### Connected growth
+
+For the last row of the table, every connected answer can expose all clauses and
+build a spanning tree of shared variables first. Additional equalities and
+constants can wait until the clauses are connected. Every match of the
+final pattern extends to a match of each less constrained intermediate
+pattern, so the support threshold cannot remove this route. Grounding
+a variable shared across m positions costs m steps including the preceding
+m−1 merges. Binding those positions separately has the same cost.
+
+The miner also uses three local shortcuts.
+
+* For same-predicate stars with distinct leaves, binding any leaf produces
+  the same canonical child. Only the first leaf needs a domain query.
+* When two variables remain and all clauses are exposed, a strict child
+  has at most one variable. Each eligible clause must retain that variable.
+  The number of matches of any parent clause therefore bounds child support.
+  The bound applies after evaluating the parent, whose join can have many
+  more matches than a single clause.
+* In `R(x,y), R(x,a), R(b,y)` with four distinct variables, fixing either
+  leaf leaves the middle clause abstract under the output filter. Skip
+  these bindings on the final step only. Earlier steps still allow
+  descendants that change which witnesses qualify.
+
+Run `scripts/test-fixed-depth-generation.sh PATH_TO_BASELINE` with a source
+tree containing the earlier `src/` to compare complete patterns and supports.
+Use `scripts/test-fixed-depth-ordering.sh` to inspect individual generation
+decisions and `scripts/test-fixed-depth-ordering-equivalence.sh PATH_TO_BASELINE`
+for both predicate modes and sizes 2 through 6.
+
 ## Support and format
 
 Support counts satisfying assignments of original input facts to the

@@ -1,0 +1,6 @@
+(R ana tea)
+(R bob tea)
+(R ana coffee)
+(R bob coffee)
+(R ana water)
+(S ana)

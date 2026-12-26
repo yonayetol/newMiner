@@ -101,7 +101,7 @@ awk -v max_size="$size" -v counts="$run_dir/counts.tsv" '
 IFS=$'\t' read -r conjunctions facts < "$run_dir/counts.tsv"
 
 awk '
-  /^executing [0-9]+ steps took [0-9]+ ms \(unifications [0-9]+, writes [0-9]+, transitions [0-9]+\)$/ {
+  /^executing [0-9]+ steps took [0-9]+ ms \(unifications [0-9]+, writes [0-9]+, transitions [0-9]+(, max unify [0-9]+)?\)$/ {
     gsub(/[(),]/, "")
     printf "execution_steps\t%s\nexecution_seconds\t%.3f\nunifications\t%s\nwrites\t%s\ntransitions\t%s\n", $2, $5 / 1000, $8, $10, $12
     found++

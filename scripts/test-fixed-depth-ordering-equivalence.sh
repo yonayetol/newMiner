@@ -108,7 +108,7 @@ METTA
       --steps 50000000 --instrumentation 0 >"$log" 2>&1 || fail "$label ($s) timed out or failed"
     rg -Fxq '(fixed-depth-complete)' "$state" || fail "$label ($s) incomplete"
     ! rg -q '(TRACE|ERROR) pure\] err |panicked at' "$log" || fail "$label ($s) evaluation error"
-    ! rg -q '^\((exec |fixed-depth-error[ )]|fd-(wc-saved|wc-gt|has-wc|pair-cand|arg-exp|has-bound|arg-list|chk-arg|flat-walk)[ )])' "$state" \
+    ! rg -q '^\((exec |fixed-depth-error[ )]|fd-(wc-saved|wc-gt|has-wc|pair-cand|arg-exp|has-bound|arg-list|chk-arg|flat-walk|nested|data-type|small-clause|keep-variable)[ )])' "$state" \
       || fail "$label ($s) leftover work/temp atoms"
     awk '/^\(expanded-conjunct /' "$state" | sort > "$scratch/$s.out"
   done
@@ -119,7 +119,9 @@ METTA
   cseen=$(awk '/^\(fd-seen / { n++ } END { print n + 0 }' "$scratch/current.state.metta")
   rows=$(wc -l < "$scratch/current.out")
   (( cseen <= bseen )) || fail "$label increased states: $bseen -> $cseen"
-  if (( require_less == 1 )); then
+  # A baseline that already uses canonical ordering can visit the same
+  # wide states. Keep strict reductions against the pre-ordering miner.
+  if (( require_less == 1 )) && ! rg -Fxq '(fd-flat-data true)' "$scratch/baseline.state.metta"; then
     (( cseen < bseen )) || fail "$label expected fewer states, got $bseen -> $cseen"
   fi
   TOTAL_CASES=$((TOTAL_CASES + 1))
@@ -130,6 +132,13 @@ METTA
 TOTAL_CASES=0
 NONEMPTY_CASES=0
 FEWER_STATE_CASES=0
+
+# Check a fixed ceiling even when the baseline already has both optimizations.
+# The original miner visited 90 states here and canonical ordering alone 53.
+run_case connected-pairs "$root/tests/fixed-depth-connected.metta" 2 2 5 false
+rg -Fxq '(fd-flat-small)' "$scratch/current.state.metta" || fail "connected growth was inactive"
+(( $(rg -c '^\(fd-seen ' "$scratch/current.state.metta") <= 29 )) || fail "connected pair pruning regressed"
+[[ $(wc -l < "$scratch/current.out") == 10 ]] || fail "expected ten connected pairs"
 
 # 1. Small K=2,3 flat binary (12 deterministic seeded datasets).
 for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
@@ -200,5 +209,4 @@ done
 ! rg -Fxq '(fd-flat-data true)' "$scratch/current.state.metta" || fail "fixed-nested triggered flat mode"
 
 (( NONEMPTY_CASES > 0 )) || fail "no nonempty test cases"
-(( FEWER_STATE_CASES > 0 )) || fail "optimization never reduced states"
 echo "PASS ordering equivalence: $TOTAL_CASES/$TOTAL_CASES exact matches ($NONEMPTY_CASES nonempty, $FEWER_STATE_CASES reduced states)"

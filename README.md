@@ -85,8 +85,12 @@ counts are cached on immutable FACT input. Only connected patterns are
 published. See [support limits](docs/specialization-depth.md#support-and-format)
 for details on disconnected products. Whole-clause slots reuse
 data-derived expression shapes, and the search stops growing branches that lack
-enough remaining depth to become eligible outputs. These changes preserve the
-conjunctions and supports for each requested ceiling. Canonicalization runs in
+enough remaining depth to become eligible outputs. On flat input the miner
+expands independent clause slots in order. With grounded unary or binary
+relations and up to three clauses, it also connects the clauses before
+binding constants. Nested input keeps the general search. See the
+[ordering comparison](docs/ordering-comparison-2026-12-26.md) for timings,
+memory, and exact output checks. Canonicalization runs in
 MeTTa, so this entry point does not need the removed
 `canonical_indexed_conjunction` helper. The current MORK build must include
 both counters and the standard term helpers.
@@ -103,7 +107,9 @@ independent ground-count and stored-variable fallback checks. See the
 After updating MORK or its helpers, check the current miner with
 `scripts/test-fixed-depth-canonical.sh`, `scripts/test-fixed-depth-support.sh`,
 `scripts/test-fixed-depth-predicates.sh`, `scripts/test-fixed-depth-generation.sh`,
-and `scripts/test-fixed-depth-budget.sh`.
+`scripts/test-fixed-depth-budget.sh`, and `scripts/test-fixed-depth-ordering.sh`.
+For a longer comparison against an earlier source tree, run
+`scripts/test-fixed-depth-ordering-equivalence.sh PATH_TO_BASELINE`.
 
 For updated MORK, also run `bash scripts/test-mork-compatibility.sh`. Set
 `MORK_BIN` explicitly to the freshly built executable; pulling MORK source does

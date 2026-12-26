@@ -123,10 +123,14 @@ def check_support(tmp):
                     [('S', a), ('R', a, b), ('R', b, c), ('S', c)]))
     assert ('plan', chain, chain) in rows
     assert not any(r[0] == 'plan' and 'Missing' in emit(r) for r in rows)
-    # The flat-input shortcut must switch off when an argument is an expression.
-    nested = run(tmp, 'nested', '(fd-data-shapes-needed true) (fd-data-type (R (S x)) 1)',
-                 ['fixed-depth-wide'])
-    assert ('wide-type', '1') in nested and ('wide-flat',) not in nested
+    # Both widths use the common classifier. Even a flat wide input must
+    # leave the K<=3 connected-growth shortcut disabled.
+    for name, fact, flat in [('flat', '(R a b)', True), ('nested', '(R (S x))', False)]:
+        probe = f"""(fd-config 4 1 7) (fd-predicate-mode false) (FACT {fact})
+(exec (fd a040 test) (, (DEF fd-data-shapes-fn $p $t)) (O (+ (exec (fd a041 shapes) $p $t))))"""
+        state = run(tmp, name, probe, ['fixed-depth', 'fixed-depth-wide'])
+        assert (('fd-flat-data', 'true') in state) == flat
+        assert ('fd-flat-small',) not in state
     print('PASS disjoint pairs, chains, zero, repeated variables and exact products')
 
 

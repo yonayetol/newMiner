@@ -44,7 +44,7 @@ run_mm2() {
     cat "$scratch/$name.log" >&2
     fail "$name evaluation failed"
   fi
-  if rg -q '^\((exec |fixed-depth-error[ )]|fd-(isolated|connected|have-growth|have-outputs|next-level|data-signature)[ )])' "$scratch/$name.state.metta"; then
+  if rg -q '^\((exec |fixed-depth-error[ )]|fd-(small-clause|keep-variable|isolated|connected|have-growth|have-outputs|next-level|data-signature)[ )])' "$scratch/$name.state.metta"; then
     fail "$name left pending work or an input error"
   fi
 }
@@ -137,6 +137,9 @@ METTA
     expect_row "$state" '(fixed-depth-complete)'
     awk -v cap="$depth" -v grounded="$([[ $allow == false ]] && echo 1 || echo 0)" \
       -f "$root/tests/check-fixed-depth-state.awk" "$state"
+    if rg -Fxq '(fd-flat-small)' "$state"; then
+      fail "nested facts enabled flat-only growth"
+    fi
     if (( size == 1 )); then
       if [[ $allow == false ]]; then
         expect_row "$state" '(expanded-conjunct 1 ((R (var 0) (var 1))) 2)'
@@ -194,6 +197,43 @@ METTA
     END {printf "PASS mixed predicates K3 depth5 %s: %d evaluated states, %d conjunctions\n", allow, states, outputs}
   ' "$state"
 done
+# A rare fixed clause (only ana has water) can still participate in
+# a frequent pair. Only its one-variable descendants have support <= 1.
+RUST_LOG=error timeout 30 "$mork_bin" convert metta metta '$' '[2] FACT _1' \
+  "$root/tests/fixed-depth-connected.metta" "$scratch/flat.metta" \
+  --instrumentation 0 >"$scratch/convert-flat.log" 2>&1
+for spec in '2 5 2' '3 6 2' '2 5 7'; do
+  read -r k depth support <<<"$spec"
+  name=flat-$k-$depth-$support
+  config=$scratch/$name.metta
+  sed -e "s/MAX-SIZE 3/MAX-SIZE $k/" -e "s/MIN-SUPPORT 1/MIN-SUPPORT $support/" \
+      -e "s/DEPTH 5/DEPTH $depth/" "$scratch/mixed-k3-false.metta" >"$config"
+  run_mm2 current "current-$name" "$config" "$scratch/flat.metta"
+  state=$scratch/current-$name.state.metta
+  expect_row "$state" '(fixed-depth-complete)'
+  expect_row "$state" '(fd-flat-data true)'
+  expect_row "$state" '(fd-flat-small)'
+  awk -v cap="$depth" -v grounded=1 -f "$root/tests/check-fixed-depth-state.awk" "$state"
+  if [[ $spec == '2 5 2' ]]; then
+    expect_row "$state" '(expanded-conjunct 2 ((R (var 0) (var 1)) (R (var 0) water)) 3)'
+    expect_row "$state" '(expanded-conjunct 2 ((R (var 0) tea) (R (var 0) coffee)) 2)'
+  fi
+  compare_baseline "$name" "$config" "$scratch/flat.metta"
+  echo "PASS flat connected growth K$k depth $depth support $support"
+done
+
+# The last-step shortcut for R(x,y), R(x,a), R(b,y) must still allow
+# merging x and y before binding both leaves at a deeper ceiling.
+printf '(FACT (R a a))\n(FACT (R a b))\n(FACT (R b a))\n(FACT (R b b))\n' >"$scratch/loops.metta"
+sed 's/DEPTH 5/DEPTH 8/' "$scratch/mixed-k3-false.metta" >"$scratch/deep.metta"
+run_mm2 current current-deep "$scratch/deep.metta" "$scratch/loops.metta"
+state=$scratch/current-deep.state.metta
+expect_row "$state" '(fixed-depth-complete)'
+expect_row "$state" '(expanded-conjunct 3 ((R (var 0) (var 0)) (R (var 0) a) (R b (var 0))) 2)'
+[[ $(rg -c '^\(expanded-conjunct ' "$state") == 90 ]] || fail "expected 90 depth-8 conjunctions"
+compare_baseline deep "$scratch/deep.metta" "$scratch/loops.metta"
+echo 'PASS self-loops and late leaf bindings at depth 8'
+
 if [[ -n $baseline ]]; then
-  printf 'PASS baseline parity: exact generated children, conjunctions and supports; evaluated patterns form a subset\n'
+  printf 'PASS baseline parity for generated children, conjunctions and supports. Evaluated patterns form a subset.\n'
 fi

@@ -56,21 +56,6 @@
       (, (fd-data-shapes-needed true) (FACT $fact))
       (O (pure (fd-data-type $fact $type) $type
            (i8_to_string (is_exp (' $fact)))))))
-    ;; Detect whether all source facts are flat (no nested expressions).
-    ;; Ordering optimizations that depend on fixed clause variables run only
-    ;; when fd-flat-data true holds; nested datasets fall back cleanly.
-    (+ (exec (fd a043 flat-start)
-      (, (fd-data-type $fact 1))
-      (O (+ (fd-flat-walk $fact)))))
-    (+ (exec (fd a044 flat-walk-start)
-      (, (DEF fd-flat-walk-fn $wp $wt))
-      (O (+ (exec (fd a044 flat-walk) $wp $wt)))))
-    (+ (exec (fd a047 flat-default)
-      (, (fd-data-shapes-needed true))
-      (O (+ (fd-flat-data true)))))
-    (+ (exec (fd a048 flat-clear)
-      (, (fd-data-nested))
-      (O (- (fd-data-nested)) (- (fd-flat-data true)))))
     (+ (exec (fd a043 variable-shapes)
       (, (fd-predicate-mode true) (fd-data-type $fact 1))
       (O (pure (fd-data-arity $arity) $arity (size-atom (' $fact))))))
@@ -89,33 +74,63 @@
          (pure (fd-data-ground-shape $head $args) $args
            (i64_to_string (sub_i64
              (i64_from_string $arity) (i64_from_string 1)))))))
+    ;; Classify each fact once for both the small and wide generators.
+    ;; After extracting schemas, consume the common arities directly. Check
+    ;; the predicate too: a compound head makes the input nested.
+    (+ (exec (fd a046 unary)
+      (, (fd-data-type ($h $x) 1))
+      (O (- (fd-data-type ($h $x) 1))
+         (pure (fd-nested $a) $a (i8_to_string (is_exp (' $h))))
+         (pure (fd-nested $b) $b (i8_to_string (is_exp (' $x)))))))
+    (+ (exec (fd a046 binary)
+      (, (fd-data-type ($h $x $y) 1))
+      (O (- (fd-data-type ($h $x $y) 1))
+         (pure (fd-nested $a) $a (i8_to_string (is_exp (' $h))))
+         (pure (fd-nested $b) $b (i8_to_string (is_exp (' $x))))
+         (pure (fd-nested $c) $c (i8_to_string (is_exp (' $y)))))))
+    (+ (exec (fd a047 flat-default)
+      (, (fd-data-shapes-needed true))
+      (O (+ (fd-flat-data true)))))
+    ;; The component table only covers K=1..3. Require at least one
+    ;; concrete relation and revoke this shortcut for any other arity.
+    (+ (exec (fd a047 small-default)
+      (, (fd-predicate-mode false) (fd-config $k $min $cap)
+         (fdgb-component-count $k 0 $k) (fd-data-ground-shape $h $arity))
+      (O (+ (fd-flat-small)))))
+    (+ (exec (fd a048 other-arity)
+      (, (fd-data-type $fact 1))
+      (O (- (fd-flat-small)) (+ (fd-flat-walk $fact)))))
     (+ (exec (fd a049 shape-cleanup)
       (, (fd-data-type $fact $type))
-      (O (- (fd-data-type $fact $type)))))))
+      (O (- (fd-data-type $fact $type)))))
+    (+ (exec (fd a049 flat-walk-start)
+      (, (DEF fd-flat-walk-fn $wp $wt))
+      (O (+ (exec (fd a050 flat-walk) $wp $wt)))))
+    (+ (exec (fd a053 flat-clear)
+      (, (fd-nested 1))
+      (O (- (fd-flat-data true)) (- (fd-flat-small)))))
+    (+ (exec (fd a054 drop-type)
+      (, (fd-nested $type))
+      (O (- (fd-nested $type)))))))
 
+;; Only the existence of a nested element matters. Retain two type flags
+;; at most, independent of the number of distinct facts and suffixes.
 (DEF fd-flat-walk-fn
   (, (fd-flat-walk $items))
   (O
-    (+ (exec (fd a045 flat-empty)
+    (+ (exec (fd a051 flat-empty)
       (, (fd-flat-walk ())) (O (- (fd-flat-walk ())))))
-    (+ (exec (fd a046 flat-split)
+    (+ (exec (fd a052 flat-split)
       (, (fd-flat-walk $list) (DEF fd-flat-walk-fn $wp $wt))
       (O (- (fd-flat-walk $list))
-         (pure (fd-flat-head-exp $list $exp) $exp
+         (pure (fd-nested $exp) $exp
            (i8_to_string (is_exp (car-atom (' $list)))))
          (pure (fd-flat-walk $rest) $rest (cdr-atom (' $list)))
-         (+ (exec (fd a044 flat-walk-again) $wp $wt)))))
-    (+ (exec (fd a046 flat-nested)
-      (, (fd-flat-head-exp $list 1))
-      (O (- (fd-flat-head-exp $list 1)) (+ (fd-data-nested)))))
-    (+ (exec (fd a046 flat-atom)
-      (, (fd-flat-head-exp $list 0))
-      (O (- (fd-flat-head-exp $list 0)))))))
+         (+ (exec (fd a050 flat-walk-again) $wp $wt)))))))
 
 ;; The round consumes the entire frontier before advancing to its successor.
-;; Seen records the shortest explored path. Budget pruning can skip shorter
-;; paths to doomed states, but preserves every path reaching an eligible output
-;; within the ceiling, including that output's shortest specialization path.
+;; Seen records the shortest explored path. Generation may skip equivalent
+;; orders but preserves a shortest path to each eligible output.
 (DEF fd-round-fn
   (, (fd-level $depth)
      (DEF fd-count-fn $cp $ct))
@@ -186,6 +201,8 @@
 ;; Thus W placeholders plus C components require at least W+C-1 further steps.
 ;; This lower bound prunes generation only; current-state support and output
 ;; were already evaluated. Ground/atom clauses can only make it underestimate.
+(fd-disconnected 2)
+(fd-disconnected 3)
 (fdgb-component-count 1 0 1)
 (fdgb-component-count 2 0 2)
 (fdgb-component-count 2 1 1)
@@ -197,6 +214,9 @@
 (DEF fd-growth-budget-fn
   (,)
   (O
+    (+ (exec (fd s016 connected-growth)
+      (, (fd-flat-small) (DEF fd-connected-growth-fn $p $t))
+      (O (+ (exec (fd s017 connected-growth) $p $t)))))
     (+ (exec (fd s020 budget-one)
       (, (fd-grow $d ($a)))
       (O (+ (fdgb $d ($a) size 1))
@@ -288,9 +308,87 @@
     (+ (exec (fd s042 budget-tight)
       (, (fd-grow $d $p) (fdgb $d $p no-spare true))
       (O (+ (fd-tight $d $p)))))
-    (+ (exec (fd s090 budget-cleanup)
+    (+ (exec (fd s119 budget-cleanup)
       (, (fdgb $d $p $stage $data))
       (O (- (fdgb $d $p $stage $data)))))))
+
+;; Install these extra rules only for grounded, flat unary/binary input
+;; with K <= 3. They reuse the small graph until its cleanup at s119.
+(DEF fd-connected-growth-fn
+  (,)
+  (O
+    ;; A constant on a shared variable can be introduced separately
+    ;; at each position for exactly the same cost (m-1 merges plus one
+    ;; binding versus m bindings). Keep the path with private bindings.
+    (+ (exec (fd s031 shared-binding)
+      (, (fdgb $d $p shared ($i $j ((var $v)))))
+      (O (+ (fd-keep-variable $d $p $v)))))
+    ;; On flat unary/binary relations, expose clauses and build a spanning
+    ;; tree before specializing constants or adding redundant equalities.
+    ;; Every connected answer has such an ordering at the same depth:
+    ;; undoing a constant/equality can only increase support. Reuse the
+    ;; tight-budget generator, which already emits just shapes and bridges.
+    (+ (exec (fd s042 connect-first)
+      (, (fd-grow $d $p) (fdgb $d $p size $k)
+         (fdgb $d $p edges $edges) (fdgb-component-count $k $edges $c)
+         (fd-disconnected $c))
+      (O (+ (fd-tight $d $p)))))
+    ;; With two remaining variables on flat data, every strict child
+    ;; has at most one. Every eligible clause must retain that variable,
+    ;; so its matching facts bound the entire child's support. Apply the
+    ;; bound only to growth: the parent's join can exceed either count.
+    (+ (exec (fd s111 last-variable-bound)
+      (, (fdgb $d $p wholes 0) (fd-variable-list $d $p ($x $y))
+         (fd-clause-vars $d $p $clause $vars)
+         (fds-clause-support $clause $count) (fd-config $k $min $cap))
+      (O (pure (fd-small-clause $d $p $low) $low
+           (lt_i128 (i128_from_string $count) (i128_from_string $min))))))
+    (+ (exec (fd s112 last-variable-prune)
+      (, (fd-small-clause $d $p true) (fd-variable-list $d $p $vs))
+      (O (- (fd-variable-list $d $p $vs)))))
+    (+ (exec (fd s113 drop-bound)
+      (, (fd-small-clause $d $p $low)) (O (- (fd-small-clause $d $p $low)))))
+    ;; Leaves of a same-predicate star are interchangeable. K+1 distinct
+    ;; variables excludes self loops. Bind only the first leaf: swapping
+    ;; leaves gives the identical canonical child for every other choice.
+    (+ (exec (fd s114 pair-subject)
+      (, (fd-fresh $d (($r $x (var $a)) ($r $x (var $b))) 3))
+      (O (+ (fd-keep-variable $d (($r $x (var $a)) ($r $x (var $b))) $b)))))
+    (+ (exec (fd s114 pair-object)
+      (, (fd-fresh $d (($r (var $a) $x) ($r (var $b) $x)) 3))
+      (O (+ (fd-keep-variable $d (($r (var $a) $x) ($r (var $b) $x)) $b)))))
+    (+ (exec (fd s114 triple-subject)
+      (, (fd-fresh $d (($r $x (var $a)) ($r $x (var $b)) ($r $x (var $c))) 4))
+      (O (+ (fd-keep-variable $d (($r $x (var $a)) ($r $x (var $b)) ($r $x (var $c))) $b))
+         (+ (fd-keep-variable $d (($r $x (var $a)) ($r $x (var $b)) ($r $x (var $c))) $c)))))
+    (+ (exec (fd s114 triple-object)
+      (, (fd-fresh $d (($r (var $a) $x) ($r (var $b) $x) ($r (var $c) $x)) 4))
+      (O (+ (fd-keep-variable $d (($r (var $a) $x) ($r (var $b) $x) ($r (var $c) $x)) $b))
+         (+ (fd-keep-variable $d (($r (var $a) $x) ($r (var $b) $x) ($r (var $c) $x)) $c)))))
+    ;; R(x,y), R(x,a), R(b,y): binding a or b leaves both witnesses
+    ;; for the abstract middle clause. Skip these final bindings only.
+    ;; Earlier levels may still merge x and y and change redundancy.
+    (+ (exec (fd s114 disjoint-ends)
+      (, (fdgb $d $p edge ($i $j 0)) (fd-fresh $d $p 4)
+         (fd-config 3 $min $cap))
+      (O (pure (fdgb $d $p terminal ($i $j $last)) $last
+           (eq_i64 (sub_i64 (i64_from_string $cap) (i64_from_string $d))
+             (i64_from_string 1))))))
+    (+ (exec (fd s115 orient-ends)
+      (, (fdgb $d $p terminal ($i $j true)))
+      (O (+ (fdgb $d $p ends ($i $j))) (+ (fdgb $d $p ends ($j $i))))))
+    (+ (exec (fd s116 abstract-middle)
+      (, (fdgb $d $p ends ($i $j))
+         (fdgb $d $p clause ($i ($r (var $x) (var $a))))
+         (fdgb $d $p clause ($j ($r (var $b) (var $y))))
+         (fdgb $d $p clause ($k ($r (var $x) (var $y)))))
+      (O (+ (fd-keep-variable $d $p $a)) (+ (fd-keep-variable $d $p $b)))))
+    (+ (exec (fd s174 private-only)
+      (, (fd-keep-variable $d $p $v)
+         (fd-occurrence $d $p $v $clause ((var $v))))
+      (O (- (fd-occurrence $d $p $v $clause ((var $v)))))))
+    (+ (exec (fd w000 drop-kept)
+      (, (fd-keep-variable $d $p $v)) (O (- (fd-keep-variable $d $p $v)))))))
 
 (DEF fd-generate-fn
   (, ((fd-canonical-batch u100) $canonical-p $canonical-t)
@@ -317,7 +415,7 @@
     (+ (exec (fd s045 singleton-components)
       (, (fdgb $d $p isolated $i) (fdgb $d $p clause ($i $clause)))
       (O (+ (fd-isolated $d $p $clause)))))
-    ;; Reuse the budget graph before its s090 cleanup. Its clause index
+    ;; Reuse the budget graph before its s119 cleanup. Its clause index
     ;; links each clause to the variables already extracted at s021.
     (+ (exec (fd s050 reuse-clause-vars)
       (, (fd-grow $d $p) (fdgb $d $p clause ($i $c)) (fdgb $d $p vars ($i $vs)))
@@ -540,6 +638,14 @@
   (O
     (+ (exec (fd s235 arg-empty)
       (, (fd-arg-list $d $q ())) (O (- (fd-arg-list $d $q ())))))
+    ;; Avoid recursively splitting the common one- and two-argument tails.
+    (+ (exec (fd s235 arg-one)
+      (, (fd-arg-list $d $q ($x)))
+      (O (- (fd-arg-list $d $q ($x))) (+ (fd-chk-arg $d $q $x)))))
+    (+ (exec (fd s235 arg-two)
+      (, (fd-arg-list $d $q ($x $y)))
+      (O (- (fd-arg-list $d $q ($x $y)))
+         (+ (fd-chk-arg $d $q $x)) (+ (fd-chk-arg $d $q $y)))))
     (+ (exec (fd s236 arg-split)
       (, (fd-arg-list $d $q $list) (DEF fd-arg-walk-fn $wp $wt))
       (O (- (fd-arg-list $d $q $list))

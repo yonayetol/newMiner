@@ -25,30 +25,6 @@
              (+ (exec (fd a018 wide) (, (kw root $s $q $t))
                   (O (+ (exec (fd $s wide) $q $t))))))))))
 
-;; Test once whether expressions can occur inside facts. On flat data a
-;; whole-clause slot unified with an argument can never later become an
-;; expression. Conservatively disable this shortcut for all nested datasets.
-(exec (fd a043 flat)
-  (, (fd-data-type $fact 1))
-  (O (+ (wide-scan $fact))))
-(exec (fd a047 flat)
-  (, (fd-data-shapes-needed true))
-  (O (+ (wide-flat))
-     (+ (exec (fd a048 scan) (, (kw flat $s $q $t))
-          (O (+ (exec (fd $s scan) $q $t)))))))
-(kw flat a049
-  (, (wide-scan ()))
-  (O (- (wide-scan ()))))
-(kw flat a050
-  (, (wide-scan $xs))
-  (O (- (wide-scan $xs))
-     (pure (wide-type $v) $v (i8_to_string (is_exp (car-atom (' $xs)))))
-     (pure (wide-scan $rest) $rest (cdr-atom (' $xs)))
-     (+ (exec (fd a048 scan) (, (kw flat $s $q $t))
-          (O (+ (exec (fd $s scan) $q $t)))))))
-(exec (fd a051 flat)
-  (, (wide-type 1)) (O (- (wide-flat))))
-
 ;; Generic fixed-depth path, loaded in place of the small canonical and
 ;; support modules. Each kw record is a worker template. Install a batch
 ;; once, independent of how many patterns are on the frontier.
@@ -359,7 +335,7 @@
 ;; independent slots commutes with joining the already exposed clauses.
 ;; Expose one interchangeable slot at a time, then enumerate bridges.
 (kw round s159
-  (, (wide-flat) (fd-tight $d $p) (wg $p cost (whole $v)))
+  (, (fd-flat-data true) (fd-tight $d $p) (wg $p cost (whole $v)))
   (O (- (wg $p allow-joins ()))))
 (kw round s160
   (, (wg $p allow-joins ()) (wg $p node $a) (wg $p node $b))
@@ -373,7 +349,7 @@
   (O (pure (fd-pair-cand $d $p $v $w $less) $less
        (lt_i64 (i64_from_string $v) (i64_from_string $w)))))
 (kw round s160
-  (, (wide-flat) (fd-tight $d $p) (wg $p cost (whole $a)) (wg $p cost (whole $b)))
+  (, (fd-flat-data true) (fd-tight $d $p) (wg $p cost (whole $a)) (wg $p cost (whole $b)))
   (O (pure (wg $p later ($b $yes)) $yes
        (lt_i64 (i64_from_string $a) (i64_from_string $b)))))
 (kw round s171

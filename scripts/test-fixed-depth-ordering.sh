@@ -52,7 +52,7 @@ run_probe() {
     cat "$scratch/$name.log" >&2
     fail "$name evaluation error"
   fi
-  if rg -q '^\((exec |fixed-depth-error[ )]|fd-(wc-saved|wc-gt|has-wc|pair-cand|arg-exp|has-bound|arg-list|chk-arg|flat-walk)[ )])' \
+  if rg -q '^\((exec |fixed-depth-error[ )]|fd-(wc-saved|wc-gt|has-wc|pair-cand|arg-exp|has-bound|arg-list|chk-arg|flat-walk|nested|data-type|small-clause|keep-variable)[ )])' \
       "$scratch/$name.state.metta"; then
     fail "$name left pending work or temporary ordering atoms"
   fi
@@ -69,6 +69,7 @@ cat > "$scratch/flat-detect.metta" <<'EOF'
 EOF
 run_probe current flat-detect small "$scratch/flat-detect.metta"
 rg -Fxq '(fd-flat-data true)' "$scratch/flat-detect.state.metta" || fail "flat dataset missing (fd-flat-data true)"
+! rg -Fxq '(fd-flat-small)' "$scratch/flat-detect.state.metta" || fail "ternary input enabled connected growth"
 
 cat > "$scratch/nested-detect.metta" <<'EOF'
 (fd-config 3 1 5)
@@ -80,7 +81,18 @@ cat > "$scratch/nested-detect.metta" <<'EOF'
 EOF
 run_probe current nested-detect small "$scratch/nested-detect.metta"
 ! rg -Fxq '(fd-flat-data true)' "$scratch/nested-detect.state.metta" || fail "nested dataset falsely set (fd-flat-data true)"
-echo 'PASS flat vs nested detection'
+for fact in '((Relation likes) a b)' '(R a (T b))' '(R a b c (T d))'; do
+  sed "s/(Wrap (Inner a b))/$fact/" "$scratch/nested-detect.metta" > "$scratch/nested-extra.metta"
+  run_probe current nested-extra small "$scratch/nested-extra.metta"
+  ! rg -q '^\(fd-flat-(data true|small)\)$' "$scratch/nested-extra.state.metta" \
+    || fail "nested predicate or argument enabled ordering for $fact"
+done
+sed -e 's/fd-predicate-mode false/fd-predicate-mode true/' -e 's/(B a b c)/(B a)/' \
+  "$scratch/flat-detect.metta" > "$scratch/variable.metta"
+run_probe current variable small "$scratch/variable.metta"
+rg -Fxq '(fd-flat-data true)' "$scratch/variable.state.metta" || fail "variable predicates lost flat ordering"
+! rg -Fxq '(fd-flat-small)' "$scratch/variable.state.metta" || fail "variable predicates enabled connected growth"
+echo 'PASS flat, nested, mixed arity and variable predicate detection'
 
 # 2. Whole-clause leftmost-only ordering and shared whole-clause fallback.
 cat > "$scratch/wc-order.metta" <<'EOF'
@@ -96,6 +108,7 @@ cat > "$scratch/wc-order.metta" <<'EOF'
 (exec (fd s249 inspect-pair) (, (fd-pair $d $p $v $w true)) (O (+ (bridge $d $p $v $w))))
 EOF
 run_probe current wc-order small "$scratch/wc-order.metta"
+rg -Fxq '(fd-flat-small)' "$scratch/wc-order.state.metta" || fail "binary facts missed connected growth"
 awk '/^\(wc-chosen /' "$scratch/wc-order.state.metta" | sort > "$scratch/wc-order.actual"
 cat > "$scratch/wc-order.expected" <<'EOF'
 (wc-chosen 0 ((var 0) (var 1) (var 2)) 0)
