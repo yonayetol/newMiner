@@ -160,6 +160,15 @@
       (O (- (fds-clause-need $a))
          (pure (fds-clause-query $a $q) $q
            (indices_to_vars (' (, (FACT $a))))))))
+    ;; Opt-in: for K=1 there is no join to factorize. Count indexed matches
+    ;; directly, even for large FACT inputs. Keep the original route for
+    ;; multi-clause miners and standalone support-module requests.
+    (+ (exec (fd c043 b035)
+      (, (fd-config 1 $min $max) (fds-single-clause-counter stream)
+         (fds-large-data true) (fds-clause-query $a $q))
+      (O (- (fds-clause-query $a $q)) (+ (fds-unmatched $a))
+         (+ (exec (fd c043 b050) $q
+           (O (count-fast (fds-clause-support $a $count) $count)))))))
     (+ (exec (fd c043 b040)
       (, (fds-large-data true) (fds-clause-query $a $q))
       (O (- (fds-clause-query $a $q))

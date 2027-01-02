@@ -7,6 +7,7 @@ usage() {
   echo 'Usage: run-fixed-depth-mm2.sh DATA SIZE SUPPORT DEPTH ALLOW_VARIABLE_PREDICATES OUTPUT' >&2
   echo 'DEPTH is required: a nonnegative integer ceiling on specialization steps.' >&2
   echo 'ALLOW_VARIABLE_PREDICATES is required: true or false.' >&2
+  echo 'MM2_SINGLE_CLAUSE_COUNTER=hybrid (default) or stream (size 1 only).' >&2
 }
 
 fail() {
@@ -30,6 +31,13 @@ output=$6
 [[ $support =~ ^[1-9][0-9]*$ ]] || fail 'support must be a positive integer'
 [[ $depth =~ ^(0|[1-9][0-9]*)$ ]] || fail 'depth must be a nonnegative integer'
 [[ $allow_variable_predicates == true || $allow_variable_predicates == false ]] || fail 'allow-variable-predicates must be true or false'
+single_clause_counter=${MM2_SINGLE_CLAUSE_COUNTER:-hybrid}
+[[ $single_clause_counter == hybrid || $single_clause_counter == stream ]] \
+  || fail 'MM2_SINGLE_CLAUSE_COUNTER must be hybrid or stream'
+if [[ $single_clause_counter == stream ]] && (( size != 1 )); then
+  fail 'MM2_SINGLE_CLAUSE_COUNTER=stream requires size 1'
+fi
+
 # MM2 uses signed 64-bit arithmetic for numeric parameters. Compare equal-width
 # decimal strings to reject overflow before opening the input dataset.
 for parameter in support depth; do
@@ -85,6 +93,10 @@ fi
 {
   printf '(INPUT MAX-SIZE %s)\n(INPUT MIN-SUPPORT %s)\n(INPUT DEPTH %s)\n' "$size" "$support" "$depth"
   printf '(INPUT ALLOW-VARIABLE-PREDICATES %s)\n' "$allow_variable_predicates"
+  if [[ $single_clause_counter == stream ]]; then
+    printf '(fds-single-clause-counter stream)\n'
+  fi
+
   cat <<'METTA'
 (run-fixed-depth)
 (exec (fd a000 start)
@@ -157,6 +169,10 @@ wall=$(awk -v start="$started_at" -v end="$EPOCHREALTIME" 'BEGIN { printf "%.3f"
   if (( size > 3 )); then
     printf 'support_counter\tcount-factorized\nsingle_clause_counter\tcount-factorized\n'
     printf 'factorized_minimum_facts\t0\nfactorized_minimum_component_clauses\t1\n'
+    printf 'support_clause_order\tconnected-minimum-support\n'
+  elif [[ $single_clause_counter == stream ]]; then
+    printf 'support_counter\tcount-fast\nsingle_clause_counter\tcount-fast\n'
+    printf 'factorized_minimum_facts\t128\nfactorized_minimum_component_clauses\t1\n'
     printf 'support_clause_order\tconnected-minimum-support\n'
   else
     printf 'support_counter\thybrid\n'
