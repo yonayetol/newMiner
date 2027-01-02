@@ -74,6 +74,82 @@
          (pure (fd-data-ground-shape $head $args) $args
            (i64_to_string (sub_i64
              (i64_from_string $arity) (i64_from_string 1)))))))
+;; A clause can only be a proper subtree of another if some fact has an
+    ;; argument (or head) that is itself an expression. Decide this from the
+    ;; input, not from what the search happens to observe. Each rule handles one
+    ;; fact width in bulk; wider facts are conservatively treated as nested.
+    (+ (exec (fd a045 nested-arity-1)
+      (, (fd-data-shapes-needed true) (FACT ($a1)))
+      (O
+         (pure (fdn-kind $k0) $k0 (i8_to_string (is_exp (' $a1)))))))
+    (+ (exec (fd a045 nested-arity-2)
+      (, (fd-data-shapes-needed true) (FACT ($a1 $a2)))
+      (O
+         (pure (fdn-kind $k0) $k0 (i8_to_string (is_exp (' $a1))))
+         (pure (fdn-kind $k1) $k1 (i8_to_string (is_exp (' $a2)))))))
+    (+ (exec (fd a045 nested-arity-3)
+      (, (fd-data-shapes-needed true) (FACT ($a1 $a2 $a3)))
+      (O
+         (pure (fdn-kind $k0) $k0 (i8_to_string (is_exp (' $a1))))
+         (pure (fdn-kind $k1) $k1 (i8_to_string (is_exp (' $a2))))
+         (pure (fdn-kind $k2) $k2 (i8_to_string (is_exp (' $a3)))))))
+    (+ (exec (fd a045 nested-arity-4)
+      (, (fd-data-shapes-needed true) (FACT ($a1 $a2 $a3 $a4)))
+      (O
+         (pure (fdn-kind $k0) $k0 (i8_to_string (is_exp (' $a1))))
+         (pure (fdn-kind $k1) $k1 (i8_to_string (is_exp (' $a2))))
+         (pure (fdn-kind $k2) $k2 (i8_to_string (is_exp (' $a3))))
+         (pure (fdn-kind $k3) $k3 (i8_to_string (is_exp (' $a4)))))))
+    (+ (exec (fd a045 nested-arity-5)
+      (, (fd-data-shapes-needed true) (FACT ($a1 $a2 $a3 $a4 $a5)))
+      (O
+         (pure (fdn-kind $k0) $k0 (i8_to_string (is_exp (' $a1))))
+         (pure (fdn-kind $k1) $k1 (i8_to_string (is_exp (' $a2))))
+         (pure (fdn-kind $k2) $k2 (i8_to_string (is_exp (' $a3))))
+         (pure (fdn-kind $k3) $k3 (i8_to_string (is_exp (' $a4))))
+         (pure (fdn-kind $k4) $k4 (i8_to_string (is_exp (' $a5)))))))
+    (+ (exec (fd a045 nested-arity-6)
+      (, (fd-data-shapes-needed true) (FACT ($a1 $a2 $a3 $a4 $a5 $a6)))
+      (O
+         (pure (fdn-kind $k0) $k0 (i8_to_string (is_exp (' $a1))))
+         (pure (fdn-kind $k1) $k1 (i8_to_string (is_exp (' $a2))))
+         (pure (fdn-kind $k2) $k2 (i8_to_string (is_exp (' $a3))))
+         (pure (fdn-kind $k3) $k3 (i8_to_string (is_exp (' $a4))))
+         (pure (fdn-kind $k4) $k4 (i8_to_string (is_exp (' $a5))))
+         (pure (fdn-kind $k5) $k5 (i8_to_string (is_exp (' $a6)))))))
+    (+ (exec (fd a045 nested-arity-7)
+      (, (fd-data-shapes-needed true) (FACT ($a1 $a2 $a3 $a4 $a5 $a6 $a7)))
+      (O
+         (pure (fdn-kind $k0) $k0 (i8_to_string (is_exp (' $a1))))
+         (pure (fdn-kind $k1) $k1 (i8_to_string (is_exp (' $a2))))
+         (pure (fdn-kind $k2) $k2 (i8_to_string (is_exp (' $a3))))
+         (pure (fdn-kind $k3) $k3 (i8_to_string (is_exp (' $a4))))
+         (pure (fdn-kind $k4) $k4 (i8_to_string (is_exp (' $a5))))
+         (pure (fdn-kind $k5) $k5 (i8_to_string (is_exp (' $a6))))
+         (pure (fdn-kind $k6) $k6 (i8_to_string (is_exp (' $a7)))))))
+    (+ (exec (fd a045 nested-arity-8)
+      (, (fd-data-shapes-needed true) (FACT ($a1 $a2 $a3 $a4 $a5 $a6 $a7 $a8)))
+      (O
+         (pure (fdn-kind $k0) $k0 (i8_to_string (is_exp (' $a1))))
+         (pure (fdn-kind $k1) $k1 (i8_to_string (is_exp (' $a2))))
+         (pure (fdn-kind $k2) $k2 (i8_to_string (is_exp (' $a3))))
+         (pure (fdn-kind $k3) $k3 (i8_to_string (is_exp (' $a4))))
+         (pure (fdn-kind $k4) $k4 (i8_to_string (is_exp (' $a5))))
+         (pure (fdn-kind $k5) $k5 (i8_to_string (is_exp (' $a6))))
+         (pure (fdn-kind $k6) $k6 (i8_to_string (is_exp (' $a7))))
+         (pure (fdn-kind $k7) $k7 (i8_to_string (is_exp (' $a8)))))))
+    (+ (exec (fd a045 nested-wide)
+      (, (fd-data-type $fact 1))
+      (O (pure (fdn-wide $wide) $wide
+           (gt_i64 (i64_from_string (size-atom (' $fact))) (i64_from_string 8))))))
+    (+ (exec (fd a047 nested-found)
+      (, (fdn-kind 1)) (O (+ (fd-nested-data)))))
+    (+ (exec (fd a047 nested-too-wide)
+      (, (fdn-wide true)) (O (+ (fd-nested-data)))))
+    (+ (exec (fd a048 nested-drop-kinds)
+      (, (fdn-kind $k)) (O (- (fdn-kind $k)))))
+    (+ (exec (fd a048 nested-drop-wide)
+      (, (fdn-wide $w)) (O (- (fdn-wide $w)))))
     (+ (exec (fd a046 shape-cleanup)
       (, (fd-data-type $fact $type))
       (O (- (fd-data-type $fact $type)))))))

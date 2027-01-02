@@ -96,7 +96,7 @@
 ;; Walk the actual term structure, including predicate positions and nesting.
 ;; The original clause is not recorded as its own proper subtree.
 (DEF fdo-subtree-start-fn
-  (, (fdo $key eligible $data) (fdo $key clause ($i $clause)))
+  (, (fd-nested-data) (fdo $key eligible $data) (fdo $key clause ($i $clause)))
   (O (+ (fdo $key walk ($i $clause)))))
 
 (DEF fdo-walk-var-fn
