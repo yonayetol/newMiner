@@ -94,6 +94,26 @@ rg -Fq 'count-factorized finish: result=Some(1300)' "$log" \
 rg -Fxq '(fds-cache ((R (var 0) (var 1)) (Missing (var 0) (var 2))) 0)' "$state" \
   || fail 'factorized zero was not cached'
 
+# Check the explicit opt-in large K=1 override, including a zero-match clause
+# and a whole-clause wildcard. The unconfigured large test above must
+# still reach factorized count; this fixture must never do so.
+{
+  printf '(fd-config 1 1 4)\n(fds-single-clause-counter stream)\n'
+  for ((i=0; i<130; i++)); do printf '(FACT (R node%s hub))\n' "$i"; done
+  printf '(expected-support 0 ((R (var 0) (var 1))) 130)\n'
+  printf '(expected-support 1 ((Missing (var 0))) 0)\n'
+  printf '(expected-support 2 ((var 0)) 130)\n'
+  printf '(expected-support 3 ((R (var 0) hub)) 130)\n'
+  awk '/^\(exec / {copy=1} copy {print}' "$fixture"
+} > "$test_dir/large-k1.metta"
+run_fixture large-k1 "$test_dir/large-k1.metta"
+rg -Fxq '(fds-large-data true)' "$state" || fail 'large K=1 did not reach large route'
+if rg -q '^count-factorized start:' "$log"; then
+  fail 'large K=1 should use streaming single-clause counts'
+fi
+rg -Fxq '(fds-cache ((Missing (var 0))) 0)' "$state" \
+  || fail 'large K=1 zero was not cached'
+
 run_fixture join-order "$root/tests/fixed-depth-join-order.metta"
 python3 "$root/scripts/check-support-order.py" "$state"
 

@@ -234,3 +234,19 @@ The Linux formatter regression can be run from `../MORK` with
 `cargo run --release -p mork-expr --example show-memory`.
 
 `oldy-newMiner-idea.pdf` is the architecture reference for this implementation.
+
+### Optional single-clause streaming counter
+
+The default hybrid support-count routing is unchanged. On a workload where
+indexed direct counting is known to be faster, opt in for size 1 only:
+
+```sh
+MM2_SINGLE_CLAUSE_COUNTER=stream scripts/run-fixed-depth-mm2.sh data.metta 1 100 3 false result.metta
+```
+
+The exact support semantics, zero-match behavior, and search completeness
+are unchanged. The alternative is not uniformly faster: factorized counting
+can win on other data distributions. Benchmark both modes using the same input,
+minimum support, depth and runtime, compare canonical patterns and supports,
+and choose the mode based on repeated measurements. Other conjunction sizes
+and unconfigured support module calls retain the existing hybrid routing.
